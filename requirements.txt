@@ -5,3 +5,5 @@ folium
 streamlit-folium
 shapely
 python-docx
+requests
+pyproj
