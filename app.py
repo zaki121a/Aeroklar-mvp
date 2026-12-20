@@ -280,17 +280,16 @@ with tab2:
         igrc, sail, oso_list = calculate_sora25_full(pn, size_idx, arc)
         short_size = drone_size.split(" (")[0]
 
-        if arc == "ARC-c":
+                if arc == "ARC-c":
             st.warning(f"**Luftrum (LFV-koll):** {airspace_msg}")
         else:
             st.success(f"**Luftrum (LFV-koll):** {airspace_msg}")
 
-                k1, k2, k3 = st.columns(3)
+        k1, k2, k3 = st.columns(3)
         k1.markdown(f'<div class="metric-card"><div class="metric-label">SCB 2025</div><div class="metric-value">{pn} inv/km²</div></div>', unsafe_allow_html=True)
         k2.markdown(f'<div class="metric-card"><div class="metric-label">Luftrum</div><div class="metric-value">{arc}</div></div>', unsafe_allow_html=True)
         k3.markdown(f'<div class="metric-card"><div class="metric-label">Riskklass</div><div class="metric-value">{sail}</div></div>', unsafe_allow_html=True)
         st.write("")
-
 
 centroid = buffered_swe.centroid
 clon, clat = to_wgs84.transform(centroid.x, centroid.y)
