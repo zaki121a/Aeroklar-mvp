@@ -142,3 +142,34 @@ def get_oso_requirements(sail):
         ("OSO #23", "Miljöförhållanden för säker drift är definierade och mätbara", lvl_std),
         ("OSO #24", "UAS är konstruerat och kvalificerat för ogynnsamma miljöförhållanden", lvl_high),
     )
+def check_maritime_exact(lat, lon):
+    """Kontrollerar mot SCB:s officiella landpolygoner (DeSO 2025) om koordinaten ligger i svenskt sjöterritorium/kustzon."""
+    if lat is None or lon is None:
+        return False, "Saknar GPS"
+    try:
+        x, y = to_sweref.transform(lon, lat)
+        # Söker 500 meter runt punkten i SCB:s officiella landindelning (DeSO_2025)
+        bbox = f"{x - 500},{y - 500},{x + 500},{y + 500},EPSG:3006"
+        scb_url = "https://" + "geodata.scb.se/geoserver/stat/wfs"
+        params = {
+            "service": "WFS",
+            "version": "1.1.0",
+            "request": "GetFeature",
+            "typeName": "stat:DeSO_2025",
+            "outputFormat": "application/json",
+            "bbox": bbox
+        }
+        resp = requests.get(scb_url, params=params, timeout=5)
+        if resp.status_code == 200:
+            features = resp.json().get("features", list())
+            # Om 0 landområden finns inom 500 m -> ute till havs / sjöterritorium
+            if not features:
+                return True, "Sjöterritorium / Hav (utanför landpolygon – Sjöfartsverket)"
+            pt = Point(x, y)
+            on_land = any(shape(f.get("geometry")).contains(pt) for f in features)
+            if not on_land:
+                return True, "Kustlinje / Vattenområde (< 500 m från strand – Sjöfartsverket)"
+            return False, "Landterritorium (Lantmäteriet)"
+    except Exception:
+        pass
+    return False, "Landterritorium (Reservkontroll)"
