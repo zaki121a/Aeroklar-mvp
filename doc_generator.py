@@ -1,23 +1,25 @@
 import io
+import zipfile
 from datetime import date
 from docx import Document
 
-def generate_full_operations_manual(comp, org_nr, manager, drone, size_label, lat, lon, alt, pop_n, pop_l, air, grb, igrc, arc, sail, oso_list):
-    doc = Document()
+def generate_full_application_zip(comp, org_nr, manager, email, phone, drone, size_label, lat, lon, alt, pop_n, pop_l, air, grb, igrc, arc, sail, oso_list):
     today_str = date.today().isoformat()
 
-    doc.add_heading("DRIFTHANDBOK (OPERATIONS MANUAL) – SORA 2.5", 0)
-    doc.add_paragraph(
+    # 1. SKAPA DRIFTHANDBOKEN (OPERATIONS MANUAL)
+    doc_om = Document()
+    doc_om.add_heading("DRIFTHANDBOK (OPERATIONS MANUAL) – SORA 2.5", 0)
+    doc_om.add_paragraph(
         f"Utgåva 1.0 | Datum: {today_str} | Genererad via AeroKlar Compliance Platform\n"
-        f"Underlag för ansökan om operativ auktorisation enligt EU 2019/947 & Transportstyrelsen (TSL7865 / EASA Form 208)"
+        f"Bilaga till ansökan om operativ auktorisation enligt EU 2019/947 & Transportstyrelsen"
     )
 
-    doc.add_heading("0. Dokumentkontroll och Operatörssammanfattning", level=1)
-    t = doc.add_table(rows=8, cols=2)
+    doc_om.add_heading("0. Dokumentkontroll och Operatörssammanfattning", level=1)
+    t = doc_om.add_table(rows=8, cols=2)
     t.style = "Table Grid"
     meta_rows = (
         ("Operatör / Företagsnamn", f"{comp} (Org.nr: {org_nr})"),
-        ("Verksamhetsansvarig (Accountable Manager)", manager),
+        ("Verksamhetsansvarig (Accountable Manager)", f"{manager} ({email}, {phone})"),
         ("Luftfartyg (UAS) & SORA-storleksklass", f"{drone} | {size_label}"),
         ("Primära verksamhetskoordinater (WGS84)", f"{lat}, {lon}"),
         ("Max flyghöjd / Ground Risk Buffer (1:1)", f"{alt} m AGL / {grb} m buffert"),
@@ -30,68 +32,83 @@ def generate_full_operations_manual(comp, org_nr, manager, drone, size_label, la
         t.cell(i, 1).text = v
 
     chapters = (
-        ("1. Organisation och ansvarsfördelning",
-         f"1.1 Verksamhetsansvarig (Accountable Manager): {manager} hos {comp} har det övergripande ansvaret för att verksamheten har tillräckliga resurser och bedrivs i enlighet med EU-förordning 2019/947 samt Transportstyrelsens föreskrifter.\n"
-         "1.2 Flygchef / Säkerhetsansvarig: Ansvarar för att denna Drifthandbok hålls uppdaterad, att riskanalyser följs och att avvikelser rapporteras.\n"
-         "1.3 Fjärrpilot (Remote Pilot): Bär det direkta operativa ansvaret för säkerheten före, under och efter varje flygning."),
-
-        ("2. Kompetens, utbildning och medicinska krav",
-         "2.1 Behörighetskrav: Samtliga fjärrpiloter ska inneha giltigt drönarkort (A1/A3 samt A2/STS) och genomgått operatörsspecifik utbildning anpassad för aktuell SAIL-nivå.\n"
-         "2.2 Repetitionsutbildning: Praktisk träning i nödprocedurer (bortfall av C2-länk, GPS-fel, intrång av luftfartyg) genomförs minst var sjätte månad och dokumenteras.\n"
-         "2.3 Medicinsk lämplighet: Fjärrpilot får inte tjänstgöra under påverkan av alkohol, droger eller trötthet (minst 8 timmars vila före tjänstgöring)."),
-
-        ("3. Tekniska specifikationer (UAS-systemet)",
-         f"3.1 Luftfartyg: Operationen genomförs med {drone} inom storleksklass {size_label}.\n"
-         "3.2 Markkontrollstation (GCS) & C2-länk: Styr- och telemetrilänk övervakas kontinuerligt. Automatisk Return-to-Home (RTH) och geofencing aktiveras före start.\n"
-         "3.3 Begränsningssystem (Containment): Flygvolym och maxhöjd programmeras i drönarens styrsystem för att hindra att drönaren lämnar godkänd operationell volym."),
-
-        ("4. Underhåll och luftvärdighet",
-         "4.1 Förebyggande underhåll: Kontroll av propellrar, motorer, sensorer och batterihälsa utförs enligt tillverkarens intervall.\n"
-         "4.2 Underhållslogg: Samtliga serviceåtgärder, firmware-uppdateringar och komponentbyten loggas digitalt per individnummer."),
-
-        ("5. Operativa begränsningar, SORA 2.5 och luftrum",
-         f"5.1 Geografisk volym & Ground Risk Buffer: Max flyghöjd är {alt} m AGL med en beräknad Ground Risk Buffer på {grb} m runt flygkorridoren enligt SORA 2.5.\n"
-         f"5.2 Luftrum & samordning: {air}. Kontroll mot LFV:s drönarkarta, restriktionsområden och aktuella NOTAM är obligatorisk före varje start.\n"
-         "5.3 Väderminima: Flygning får endast ske inom tillverkarens vindgränser, god sikt och utan risk för nedisning."),
-
-        ("6. Normala procedurer (SOP – Standard Operating Procedures)",
-         "6.1 Före flygning (Pre-flight): Platsbesiktning på marken, kontroll av avspärrningar/markrisk, verifiering av batterier, C2-länk, RTH-höjd samt kontroll mot lagen (2016:319) avseende spridningstillstånd.\n"
-         "6.2 Under flygning (In-flight): Kontinuerlig övervakning av telemetri, batterinivå, höjd och omgivande luftrum.\n"
-         "6.3 Efter flygning (Post-flight): Visuell besiktning av luftfartyg, loggning av flygtid och säker hantering av insamlad sensordata."),
-
-        ("7. Onormala och kritiska procedurer (Contingency & Emergency)",
-         "7.1 Bortfall av C2-länk (Lost Link): Drönaren initierar automatiskt förprogrammerad RTH på säker höjd eller landar på fördefinierad nödlandningsplats.\n"
-         "7.2 GPS-bortfall eller sensorfel: Fjärrpiloten växlar omedelbart till manuellt/stabiliserat läge (ATTI) och genomför kontrollerad nedstigning.\n"
-         "7.3 Intrång av bemannat luftfartyg: Omedelbar nedstigning till låg höjd eller nödlandning för att lämna företräde åt all bemannad luftfart.\n"
-         "7.4 Fly-away: Om drönaren lämnar godkänd volym aktiveras nödstopp/FTS och lokal flygtrafikledning (ATS) kontaktas omedelbart."),
-
-        ("8. Nödberedskapsplan (ERP – Emergency Response Plan)",
-         "8.1 Vid haveri eller personskada: Larma 112 omedelbart, spärra av olycksplatsen, hantera eventuell litiumbatteribrand och säkra drönaren.\n"
-         "8.2 Kontaktvägar: Lokal flygtrafikledning (ATS), Transportstyrelsens tjänsteman i beredskap samt verksamhetsansvarig kontaktas enligt beredskapslista."),
-
-        ("9. Rapportering av händelser och tillbud",
-         "9.1 Lagstadgad rapportering: Allvarliga tillbud och haverier ska rapporteras till Transportstyrelsen inom 72 timmar i enlighet med EU-förordning 376/2014.\n"
-         "9.2 Intern uppföljning: Samtliga avvikelser analyseras internt för att uppdatera riskanalys och rutiner.")
+        ("1. Organisation och ansvarsfördelning", f"Verksamhetsansvarig ({manager}) hos {comp} ansvarar för resurser och regelefterlevnad enligt EU 2019/947."),
+        ("2. Kompetens, utbildning och medicinska krav", "Fjärrpiloter innehar giltigt drönarkort (A1/A3, A2/STS) och genomgår praktisk repetitionsutbildning var 6:e månad."),
+        ("3. Tekniska specifikationer (UAS-systemet)", f"Operationen genomförs med {drone} ({size_label}) med aktiv geofencing, höjdspärr och Return-to-Home (RTH)."),
+        ("4. Underhåll och luftvärdighet", "Förebyggande underhåll av propellrar, batterier och firmware dokumenteras i underhållslogg."),
+        ("5. Operativa begränsningar, SORA 2.5 och luftrum", f"Max höjd {alt} m AGL, Ground Risk Buffer {grb} m. Luftrum: {air}. Kontroll mot LFV drönarkarta och NOTAM före varje start."),
+        ("6. Normala procedurer (SOP)", "Platsbesiktning, väderkontroll, genomgång med teamet samt kontroll mot lagen (2016:319) avseende spridningstillstånd."),
+        ("7. Onormala och kritiska procedurer", "Vid Lost Link aktiveras RTH. Vid intrång av bemannat flyg påbörjas omedelbar nedstigning."),
+        ("8. Nödberedskapsplan (ERP)", "Vid haveri larmas 112 och lokal flygtrafikledning (ATS) omedelbart."),
+        ("9. Rapportering av händelser och tillbud", "Allvarliga tillbud rapporteras till Transportstyrelsen inom 72 timmar enligt EU-förordning 376/2014.")
     )
-
     for title, body in chapters:
-        doc.add_heading(title, level=1)
-        doc.add_paragraph(body)
+        doc_om.add_heading(title, level=1)
+        doc_om.add_paragraph(body)
 
-    doc.add_heading("10. Bilaga A: SORA 2.5 Operational Safety Objectives (OSO #01–#24)", level=1)
-    doc.add_paragraph(f"Nedanstående säkerhetsmål och robusthetsnivåer gäller för beräknad risknivå ({sail}):")
-
-    oso_table = doc.add_table(rows=len(oso_list) + 1, cols=3)
+    doc_om.add_heading("10. Bilaga A: SORA 2.5 Operational Safety Objectives (OSO #01–#24)", level=1)
+    oso_table = doc_om.add_table(rows=len(oso_list) + 1, cols=3)
     oso_table.style = "Table Grid"
     oso_table.cell(0, 0).text = "OSO-ID"
     oso_table.cell(0, 1).text = "Säkerhetsmål (Operational Safety Objective)"
     oso_table.cell(0, 2).text = "Kravnivå (Robustness)"
-
     for idx, (oid, desc, lvl) in enumerate(oso_list, start=1):
         oso_table.cell(idx, 0).text = oid
         oso_table.cell(idx, 1).text = desc
         oso_table.cell(idx, 2).text = lvl
 
-    bio = io.BytesIO()
-    doc.save(bio)
-    return bio.getvalue()
+    om_io = io.BytesIO()
+    doc_om.save(om_io)
+
+    # 2. SKAPA ANSÖKNINGSUNDERLAG TSL7865 / EASA FORM 208
+    doc_form = Document()
+    doc_form.add_heading("ANSÖKAN OM OPERATIV AUKTORISATION – TSL7865 / EASA FORM 208", 0)
+    doc_form.add_paragraph(f"Inlämnas till: Transportstyrelsen, Sjö- och luftfartsavdelningen | Datum: {today_str}")
+
+    doc_form.add_heading("Avsnitt 1: Uppgifter om UAS-operatören", level=1)
+    tf1 = doc_form.add_table(rows=5, cols=2)
+    tf1.style = "Table Grid"
+    f1_rows = (
+        ("1.1 Operatörens namn / Juridisk person", comp),
+        ("1.2 Organisationsnummer", org_nr),
+        ("1.3 Verksamhetsansvarig (Accountable Manager)", manager),
+        ("1.4 E-postadress för delgivning", email),
+        ("1.5 Telefonnummer", phone),
+    )
+    for i, (k, v) in enumerate(f1_rows):
+        tf1.cell(i, 0).text = k
+        tf1.cell(i, 1).text = v
+
+    doc_form.add_heading("Avsnitt 2: Uppgifter om UAS & Operationell riskbedömning (SORA 2.5)", level=1)
+    tf2 = doc_form.add_table(rows=7, cols=2)
+    tf2.style = "Table Grid"
+    f2_rows = (
+        ("2.1 Typ av ansökan", "Ny operativ auktorisation enligt Artikel 12 i (EU) 2019/947 (SORA 2.5)"),
+        ("2.2 Tillverkare och modell av UAS", f"{drone} ({size_label})"),
+        ("2.3 Geografisk placering (Centrumkoordinat WGS84)", f"{lat}, {lon}"),
+        ("2.4 Maximal flyghöjd & Ground Risk Buffer", f"{alt} m AGL / {grb} m buffert"),
+        ("2.5 Befolkningstäthet & Initial Markrisk (iGRC)", f"{pop_n} inv/km² (SCB 2025) -> iGRC {igrc}"),
+        ("2.6 Luftrumsrisk (ARC) & Slutlig SAIL-nivå", f"{arc} -> {sail}"),
+        ("2.7 Bifogad Drifthandbok (Operations Manual)", f"Ja – Drifthandbok_SORA25_{comp}.docx (Utgåva 1.0)")
+    )
+    for i, (k, v) in enumerate(f2_rows):
+        tf2.cell(i, 0).text = k
+        tf2.cell(i, 1).text = v
+
+    doc_form.add_heading("Avsnitt 3: Operatörens försäkran och underskrift", level=1)
+    doc_form.add_paragraph(
+        f"Jag försäkrar härmed på heder och samvete att verksamheten hos {comp} kommer att bedrivas i enlighet med "
+        "förordning (EU) 2019/947, bilagda Drifthandbok samt de villkor som Transportstyrelsen fastställer i den operativa auktorisationen.\n\n"
+        f"Ort och datum: ________________________, {today_str}\n\n"
+        f"Underskrift verksamhetsansvarig: ____________________________________ ({manager})"
+    )
+
+    form_io = io.BytesIO()
+    doc_form.save(form_io)
+
+    # PAKETERA BÅDA DOKUMENTEN I EN FÄRDIG ZIP-FIL
+    zip_out = io.BytesIO()
+    with zipfile.ZipFile(zip_out, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr(f"1_Ansokan_TSL7865_{comp.replace(' ', '_')}.docx", form_io.getvalue())
+        zf.writestr(f"2_Drifthandbok_SORA25_{comp.replace(' ', '_')}.docx", om_io.getvalue())
+    return zip_out.getvalue()
