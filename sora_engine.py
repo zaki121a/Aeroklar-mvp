@@ -6,7 +6,6 @@ from shapely.ops import transform
 to_sweref = Transformer.from_crs("EPSG:4326", "EPSG:3006", always_xy=True)
 to_wgs84 = Transformer.from_crs("EPSG:3006", "EPSG:4326", always_xy=True)
 
-# Urval av svenska flygplatser med kontrollzon (CTR / TIZ) för snabb lokal verifiering
 SWEDISH_AIRPORTS_CTR = (
     ("Stockholm Arlanda (ESSA)", 59.6519, 17.9186, 15000),
     ("Stockholm Bromma (ESSB)", 59.3544, 17.9417, 10000),
@@ -25,7 +24,6 @@ SWEDISH_AIRPORTS_CTR = (
 )
 
 def build_buffered_zone(geojson_geom, buffer_m):
-    """Tar en ritad punkt, linje eller polygon (WGS84), buffrar i meter (SWEREF 99 TM) och returnerar båda."""
     geom_wgs = shape(geojson_geom)
     geom_swe = transform(to_sweref.transform, geom_wgs)
     buffered_swe = geom_swe.buffer(buffer_m)
@@ -33,7 +31,6 @@ def build_buffered_zone(geojson_geom, buffer_m):
     return buffered_swe, mapping(buffered_wgs)
 
 def check_airspace_lfv(buffered_swe):
-    """Kontrollerar om den buffrade flygzonen korsar svenska kontrollzoner (CTR/TIZ)."""
     hits = list()
     for name, alat, alon, radius_m in SWEDISH_AIRPORTS_CTR:
         ax, ay = to_sweref.transform(alon, alat)
@@ -45,11 +42,10 @@ def check_airspace_lfv(buffered_swe):
     return "ARC-b", "Okontrollerat luftrum (G-luft) utanför flygplatsens kontrollzon (LFV)"
 
 def get_scb_population_for_zone(buffered_swe):
-    """Hämtar högsta befolkningstäthet (beftotalt) från SCB 2025 WFS längs hela den ritade rutten/zonen."""
     try:
         minx, miny, maxx, maxy = buffered_swe.bounds
         bbox = f"{minx - 500},{miny - 500},{maxx + 500},{maxy + 500},EPSG:3006"
-        url = "https://scb.se"
+        scb_url = "https://" + "geodata.scb.se/geoserver/stat/wfs"
         params = {
             "service": "WFS",
             "version": "1.1.0",
@@ -58,7 +54,7 @@ def get_scb_population_for_zone(buffered_swe):
             "outputFormat": "application/json",
             "bbox": bbox
         }
-        resp = requests.get(url, params=params, timeout=6)
+        resp = requests.get(scb_url, params=params, timeout=6)
         if resp.status_code == 200:
             data = resp.json()
             features = data.get("features", list())
@@ -133,7 +129,7 @@ def get_oso_requirements(sail):
         ("OSO #10", "Säker återhämtning vid tekniskt fel (Safe recovery from technical issue)", lvl_high),
         ("OSO #11", "Procedurer för hantering av försämring i externa system (t.ex. GPS)", lvl_std),
         ("OSO #12", "UAS är utformat för att hantera försämring i externa system", lvl_high),
-        ("OSO #13", "Externa tjänster som stöder UAS-driften är tillräckliga", lvl_std),
+        ("OSO #13", "Externa tjänster som stöder UAS-driften är tillräliga", lvl_std),
         ("OSO #14", "Drifthandbok innehåller procedurer för ogynnsamma driftsförhållanden", lvl_std),
         ("OSO #15", "Fjärrpiloten är tränad i att hantera ogynnsamma förhållanden", lvl_std),
         ("OSO #16", "Samordning mellan besättning (Multi-crew coordination)", lvl_std),
@@ -146,4 +142,3 @@ def get_oso_requirements(sail):
         ("OSO #23", "Miljöförhållanden för säker drift är definierade och mätbara", lvl_std),
         ("OSO #24", "UAS är konstruerat och kvalificerat för ogynnsamma miljöförhållanden", lvl_high),
     )
-
