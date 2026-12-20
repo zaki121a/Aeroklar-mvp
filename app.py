@@ -1,3 +1,43 @@
+import streamlit as st
+import pandas as pd
+import zipfile, io, re, folium
+from streamlit_folium import st_folium
+from PIL import Image, ImageDraw
+from sora_engine import get_scb_population_live, calculate_sora25_full
+from doc_generator import generate_full_operations_manual
+
+st.set_page_config(page_title="AeroKlar V2 - Svensk Drönar-Compliance", layout="wide")
+st.title("AeroKlar – Compliance-plattform för svenska drönaroperatörer")
+st.caption("Skarp V2-motor: Automatisk bildsortering (2016:319) + SCB 2025 Geodata & SORA 2.5 Drifthandbok (TSL7865).")
+
+tab1, tab2 = st.tabs(("1. Lantmäteri-tvätten (Bildsortering & Undantag)", "2. SORA 2.5 Kartmotor (SCB 2025) & Drifthandbok"))
+
+def extract_xmp(data, tag):
+    m = re.search(rf'(?:drone-dji:)?{tag}="([^"]+)"'.encode(), data)
+    return float(m.group(1)) if m else None
+
+def check_maritime(lat, lon):
+    if lat is None or lon is None:
+        return False
+    return (55.3 <= lat <= 65.8 and lon >= 18.2) or (55.3 <= lat <= 59.0 and lon <= 12.1)
+
+def create_demos():
+    demos = (
+        ("DJI_001_Tak_Nadir.jpg", -90.0, 59.4032, 17.9445, 65.0, (46, 125, 50)),
+        ("DJI_002_Tomt_Kartering.jpg", -84.5, 59.4038, 17.9455, 80.0, (56, 142, 60)),
+        ("DJI_003_Fasad_Sned.jpg", -45.0, 59.4042, 17.9465, 55.0, (245, 166, 35)),
+        ("DJI_004_Horisont.jpg", -12.0, 59.4050, 17.9480, 115.0, (211, 47, 47)),
+    )
+    out = list()
+    for name, pitch, lat, lon, alt, col in demos:
+        img = Image.new("RGB", (800, 600), color=col)
+        d = ImageDraw.Draw(img)
+        d.rectangle((250, 200, 550, 400), fill=(230, 230, 230), outline=(20, 20, 20), width=4)
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG")
+        xmp = f'<x:xmpmeta><rdf:RDF><rdf:Description drone-dji:GimbalPitchDegree="{pitch}" drone-dji:GpsLatitude="{lat}" drone-dji:GpsLongitude="{lon}" drone-dji:RelativeAltitude="{alt}"/></rdf:RDF></x:xmpmeta>'.encode()
+        out.append((name, buf.getvalue() + xmp))
+    return out
 with tab1:
     st.subheader("Automatisk bildsortering & beskärning enligt lagen (2016:319)")
     c1, c2 = st.columns((2, 1))
