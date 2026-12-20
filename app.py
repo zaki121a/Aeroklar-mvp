@@ -9,38 +9,88 @@ from PIL import Image, ImageDraw
 from sora_engine import build_buffered_zone, check_airspace_lfv, get_scb_population_for_zone, calculate_sora25_full, check_maritime_exact, to_wgs84
 from doc_generator import generate_full_application_zip
 
-st.set_page_config(page_title="AeroKlar V2 - Svensk Drönar-Compliance", layout="wide")
+st.set_page_config(page_title="AeroKlar – Svensk Drönar-Compliance", layout="wide")
 
-# --- INLOGGNINGSSKYDD (PILOTPORTAL) ---
+# Anpassad CSS för ren SaaS-känsla och snyggare kort
+st.markdown("""
+<style>
+    .block-container { padding-top: 2rem; padding-bottom: 2rem; max-width: 1200px; }
+    .hero-box { background: linear-gradient(135deg, #0F4C81 0%, #1B6CA8 100%); color: white; padding: 2.5rem; border-radius: 12px; margin-bottom: 1.5rem; }
+    .hero-box h1 { color: white; font-size: 2.2rem; margin-bottom: 0.5rem; }
+    .hero-box p { font-size: 1.1rem; opacity: 0.92; margin-bottom: 0; }
+    .feature-card { background-color: #F4F7FA; padding: 1.4rem; border-radius: 10px; border-left: 4px solid #0F4C81; height: 100%; }
+    .feature-card h4 { margin-top: 0; color: #0F4C81; }
+</style>
+""", unsafe_allow_html=True)
+
 if "authenticated" not in st.session_state:
     st.session_state.authenticated = False
 
+# --- KOMMERSIELL LANDNINGSSIDA & INLOGGNING ---
 if not st.session_state.authenticated:
-    st.title("AeroKlar – Svensk Drönar-Compliance")
-    st.markdown("Välkommen till **AeroKlar Pilotportal**. Ange er inbjudningskod för att logga in i plattformen.")
-    col_l, _ = st.columns((1, 2))
-    with col_l:
-        pwd = st.text_input("Pilotkod / Lösenord", type="password", placeholder="T.ex. AEROKLAR2027")
-        if st.button("Logga in", type="primary"):
-            # Ändra lösenordet nedan eller lägg in det i Streamlit Secrets under PILOT_PASSWORD
-            valid_pwd = st.secrets.get("PILOT_PASSWORD", "AEROKLAR2027")
-            if pwd == valid_pwd:
-                st.session_state.authenticated = True
-                st.rerun()
-            else:
-                st.error("Felaktig pilotkod. Kontakta Zakariya för åtkomst.")
+    st.markdown("""
+    <div class="hero-box">
+        <h1>AeroKlar – Slipp veckor av drönarbyråkrati</h1>
+        <p>Sveriges första compliance-plattform för drönaroperatörer, mätkonsulter och byggbolag. 
+        Generera färdiga SORA 2.5-underlag före start – och leverera undantagna bilder samma dag efter landning.</p>
+    </div>
+    """, unsafe_allow_html=True)
+
+    c_info, c_login = st.columns((1.5, 1), gap="large")
+
+    with c_info:
+        st.subheader("Vad AeroKlar löser i er vardag")
+        f1, f2 = st.columns(2)
+        with f1:
+            st.markdown("""
+            <div class="feature-card">
+                <h4>1. SORA 2.5 & TSL7865 på minuter</h4>
+                <p>Rita er flygkorridor på kartan. Vi hämtar SCB 2025-befolkning och LFV-luftrum automatiskt och genererar komplett Drifthandbok + OSO 01–24.</p>
+            </div>
+            """, unsafe_allow_html=True)
+        with f2:
+            st.markdown("""
+            <div class="feature-card">
+                <h4>2. 10-sekunders Lantmäteri-tvätt</h4>
+                <p>Sorterar automatiskt fram undantagna bilder, beskär horisonter, suddar ansikten (GDPR) och flaggar för kustzoner (Sjöfartsverket).</p>
+            </div>
+            """, unsafe_allow_html=True)
+
+        st.write("")
+        st.markdown("#### Pilotprogram 2027 (50 % rabatt för de första 5 bolagen)")
+        st.markdown(
+            "- **Lantmäteri-tvätten:** *690 kr/mån* (ord. 1 390 kr/mån) – Obegränsad bildsortering, kustkoll & GDPR-blur.\n"
+            "- **SORA 2.5 Komplett:** *9 950 kr* startpaket (ord. 19 900 kr) – Färdig Drifthandbok, TSL7865-underlag & kartmotor."
+        )
+
+    with c_login:
+        with st.container(border=True):
+            st.subheader("Logga in i Pilotportalen")
+            st.caption("Har ni fått en inbjudningskod? Ange den nedan för att testa skarpa V2-motorn.")
+            pwd = st.text_input("Pilotkod", type="password", placeholder="Ange er pilotkod...")
+            if st.button("Öppna plattformen", type="primary", use_container_width=True):
+                valid_pwd = st.secrets.get("PILOT_PASSWORD", "AEROKLAR2027")
+                if pwd == valid_pwd:
+                    st.session_state.authenticated = True
+                    st.rerun()
+                else:
+                    st.error("Ogiltig pilotkod.")
+            st.divider()
+            st.markdown("**Saknar ni pilotkod?**  \nBoka en 10-minuters demo eller begär pilotåtkomst av **Zakariya**.")
+
     st.divider()
-    st.caption("AeroKlar AB (under bildande) | All databehandling sker enligt Zero-Retention-principen.")
+    st.caption("AeroKlar | Säker svensk databehandling enligt Zero-Retention-principen & lagen (2016:319).")
     st.stop()
-
 # --- HUVUDAPPLIKATION (EFTER INLOGGNING) ---
-c_head, c_out = st.columns((5, 1))
-c_head.title("AeroKlar – Compliance-plattform för svenska drönaroperatörer")
-if c_out.button("Logga ut"):
-    st.session_state.authenticated = False
-    st.rerun()
+c_head, c_out = st.columns((6, 1))
+with c_head:
+    st.markdown("### AeroKlar – Svensk Drönar-Compliance")
+    st.caption("V2-motor: Bildsortering, Kustkontroll (Sjöfartsverket) & GDPR-blur + SCB 2025 Geodata, LFV-luftrum & TSL7865.")
+with c_out:
+    if st.button("Logga ut", use_container_width=True):
+        st.session_state.authenticated = False
+        st.rerun()
 
-st.caption("Skarp V2-motor: Bildsortering, Kustkontroll (Sjöfartsverket) & GDPR-blur + SCB 2025 Geodata, LFV-luftrum & TSL7865-paket.")
 tab1, tab2 = st.tabs(("1. Lantmäteri-tvätten & Sjöfartsverket", "2. SORA 2.5 Kartmotor & TSL7865-paket"))
 
 def extract_xmp(data, tag):
@@ -74,14 +124,18 @@ def create_demos():
         xmp = f'<x:xmpmeta><rdf:RDF><rdf:Description drone-dji:GimbalPitchDegree="{pitch}" drone-dji:GpsLatitude="{lat}" drone-dji:GpsLongitude="{lon}" drone-dji:RelativeAltitude="{alt}"/></rdf:RDF></x:xmpmeta>'.encode()
         out.append((name, buf.getvalue() + xmp))
     return out
+
 with tab1:
-    st.warning("**Säkerhet & Zero-Retention:** Uppladdade filer behandlas uteslutande i RAM-minnet och raderas omedelbart efter nedladdning.")
-    st.subheader("Automatisk bildsortering, kustlinjekontroll (Sjöfartsverket) & GDPR-blur")
-    c1, c2 = st.columns((2, 1))
-    up = c1.file_uploader("Ladda upp drönarbilder (JPG/JPEG)", type=("jpg", "jpeg"), accept_multiple_files=True)
-    enable_gdpr = c1.checkbox("Aktivera automatisk GDPR-suddning (blur) av ansikten på leveransklara bilder", value=True)
-    c2.write("")
-    demo = c2.button("Testa med 4 exempelbilder (inkl. skärgårdsbild)")
+    st.info("**Säkerhet & Zero-Retention:** Uppladdade filer behandlas uteslutande i RAM-minnet och raderas omedelbart efter nedladdning.")
+    with st.container(border=True):
+        st.subheader("Automatisk bildsortering, kustlinjekontroll (Sjöfartsverket) & GDPR-blur")
+        c1, c2 = st.columns((2, 1))
+        up = c1.file_uploader("Ladda upp drönarbilder (JPG/JPEG)", type=("jpg", "jpeg"), accept_multiple_files=True)
+        enable_gdpr = c1.checkbox("Aktivera automatisk GDPR-suddning (blur) av ansikten på leveransklara bilder", value=True)
+        c2.write("")
+        c2.write("")
+        demo = c2.button("Testa med 4 exempelbilder (inkl. skärgårdsbild)", use_container_width=True)
+
     files = list((f.name, f.read()) for f in up) if up else (create_demos() if demo else list())
     if files:
         res, prevs, zbuf = list(), list(), io.BytesIO()
@@ -139,59 +193,61 @@ with tab1:
                 x2.image(ci, caption=f"Auto-beskuren: {fn}", use_container_width=True)
 
 with tab2:
-    st.subheader("SORA 2.5 Kartmotor (SCB 2025 + LFV Luftrum) & TSL7865-ansökan")
     if "drawn_geom" not in st.session_state:
         st.session_state.drawn_geom = {"type": "Point", "coordinates": (17.9445, 59.4032)}
 
-    cl, cr = st.columns((1.15, 1))
+    cl, cr = st.columns((1.15, 1), gap="medium")
     with cr:
-        comp = st.text_input("Företagsnamn", "Nordic Drönarmätning AB")
-        c_org, c_mgr = st.columns(2)
-        org_nr = c_org.text_input("Org.nr", "559123-4567")
-        manager = c_mgr.text_input("Verksamhetsansvarig", "Anna Andersson")
-        c_em, c_ph = st.columns(2)
-        email = c_em.text_input("E-post (delgivning)", "drift@nordicdronar.se")
-        phone = c_ph.text_input("Telefon", "070-123 45 67")
+        with st.container(border=True):
+            st.markdown("#### 2. Operatörs- & drönardata")
+            comp = st.text_input("Företagsnamn", "Nordic Drönarmätning AB")
+            c_org, c_mgr = st.columns(2)
+            org_nr = c_org.text_input("Org.nr", "559123-4567")
+            manager = c_mgr.text_input("Verksamhetsansvarig", "Anna Andersson")
+            c_em, c_ph = st.columns(2)
+            email = c_em.text_input("E-post (delgivning)", "drift@nordicdronar.se")
+            phone = c_ph.text_input("Telefon", "070-123 45 67")
 
-        drone = st.text_input("Drönarmodell (Valfri tillverkare/modell)", "DJI Matrice 350 RTK / AIROLIT / Egenbyggd")
-        size_options = (
-            "< 1 meter (t.ex. Mavic 3, Skydio X10, mindre multikopter)",
-            "1 – 3 meter (t.ex. Matrice 350, AIROLIT, mellanstor VTOL)",
-            "> 3 meter (t.ex. Wingcopter 198, tunga lyftdrönare)"
-        )
-        drone_size = st.selectbox("Drönarens största dimension (SORA 2.5)", size_options)
-        size_idx = size_options.index(drone_size)
+            drone = st.text_input("Drönarmodell (Valfri tillverkare/modell)", "DJI Matrice 350 RTK / AIROLIT / Egenbyggd")
+            size_options = (
+                "< 1 meter (t.ex. Mavic 3, Skydio X10, mindre multikopter)",
+                "1 – 3 meter (t.ex. Matrice 350, AIROLIT, mellanstor VTOL)",
+                "> 3 meter (t.ex. Wingcopter 198, tunga lyftdrönare)"
+            )
+            drone_size = st.selectbox("Drönarens största dimension (SORA 2.5)", size_options)
+            size_idx = size_options.index(drone_size)
 
-        alt = st.slider("Max flyghöjd AGL (m)", 30, 120, 80)
-        ctrl = st.checkbox("Inhägnat / kontrollerat industriområde (0 obehöriga på marken)")
+            alt = st.slider("Max flyghöjd AGL (m)", 30, 120, 80)
+            ctrl = st.checkbox("Inhägnat / kontrollerat industriområde (0 obehöriga på marken)")
 
     buffered_swe, buffered_wgs = build_buffered_zone(st.session_state.drawn_geom, alt)
     arc, airspace_msg = check_airspace_lfv(buffered_swe)
 
     with cl:
-        st.markdown("**1. Rita flygkorridor (linje) eller flygområde (polygon) på kartan:**")
-        m = folium.Map(location=(59.4032, 17.9445), zoom_start=11, attr="© OpenStreetMap")
-        Draw(
-            export=False,
-            draw_options={"polyline": True, "polygon": True, "rectangle": True, "marker": True, "circle": False, "circlemarker": False},
-            edit_options={"edit": False}
-        ).add_to(m)
+        with st.container(border=True):
+            st.markdown("#### 1. Rita flygkorridor eller område på kartan")
+            m = folium.Map(location=(59.4032, 17.9445), zoom_start=11, attr="© OpenStreetMap")
+            Draw(
+                export=False,
+                draw_options={"polyline": True, "polygon": True, "rectangle": True, "marker": True, "circle": False, "circlemarker": False},
+                edit_options={"edit": False}
+            ).add_to(m)
 
-        folium.GeoJson(
-            buffered_wgs,
-            style_function=lambda x: {"fillColor": "#ff4b4b", "color": "#ff4b4b", "weight": 2, "fillOpacity": 0.25},
-            tooltip=f"SORA 2.5 Ground Risk Buffer ({alt} m)"
-        ).add_to(m)
+            folium.GeoJson(
+                buffered_wgs,
+                style_function=lambda x: {"fillColor": "#0F4C81", "color": "#0F4C81", "weight": 2, "fillOpacity": 0.25},
+                tooltip=f"SORA 2.5 Ground Risk Buffer ({alt} m)"
+            ).add_to(m)
 
-        md = st_folium(m, height=430, width=620)
-        if md and md.get("last_active_drawing"):
-            new_geom = md.get("last_active_drawing").get("geometry")
-            if new_geom and new_geom != st.session_state.drawn_geom:
-                st.session_state.drawn_geom = new_geom
-                st.rerun()
+            md = st_folium(m, height=420, use_container_width=True)
+            if md and md.get("last_active_drawing"):
+                new_geom = md.get("last_active_drawing").get("geometry")
+                if new_geom and new_geom != st.session_state.drawn_geom:
+                    st.session_state.drawn_geom = new_geom
+                    st.rerun()
 
-        geom_type = st.session_state.drawn_geom.get("type", "Point")
-        st.caption(f"Aktiv geometri: **{geom_type}** | Röd zon = **{alt} m** Ground Risk Buffer (1:1)")
+            geom_type = st.session_state.drawn_geom.get("type", "Point")
+            st.caption(f"Aktiv geometri: **{geom_type}** | Blå zon = **{alt} m** Ground Risk Buffer (1:1)")
 
     with cr:
         if ctrl:
@@ -206,41 +262,37 @@ with tab2:
         short_size = drone_size.split(" (")[0]
 
         if arc == "ARC-c":
-            st.warning(f"**Luftrum (Automatisk LFV-koll):** {airspace_msg}")
+            st.warning(f"**Luftrum (LFV-koll):** {airspace_msg}")
         else:
-            st.success(f"**Luftrum (Automatisk LFV-koll):** {airspace_msg}")
+            st.success(f"**Luftrum (LFV-koll):** {airspace_msg}")
 
         st.info(
             f"**SCB 2025 Max Befolkning:** {pn} inv/km² ({pl})\n\n"
             f"**Ground Risk Buffer (1:1):** {alt} m runt {geom_type}\n\n"
-            f"**SORA 2.5 Profil:** iGRC {igrc} | {arc} | **{sail}**"
-        )
-
-        centroid = buffered_swe.centroid
-        clon, clat = to_wgs84.transform(centroid.x, centroid.y)
-
-        zip_app = generate_full_application_zip(
-            comp, org_nr, manager, email, phone, drone, short_size,
-            round(clat, 5), round(clon, 5), alt,
-            pn, pl, airspace_msg, alt, igrc, arc, sail, oso_list
-        )
-        st.download_button(
-            "Ladda ner Komplett Ansökningspaket (TSL7865 + Drifthandbok .zip)",
-            zip_app,
-            f"Transportstyrelsen_Ansokan_{comp.replace(' ', '_')}.zip",
-            "application/zip",
-            type="primary"
-        )
-
-    st.divider()
-    st.subheader(f"Förhandsvisning: SORA 2.5 Operational Safety Objectives ({sail})")
-    oso_df = pd.DataFrame(oso_list, columns=("OSO-ID", "Säkerhetsmål", "Kravnivå (Robustness)"))
-    st.dataframe(oso_df, use_container_width=True, hide_index=True)
-
-# --- JURIDISK ANSVARSFRISKRIVNING ---
+            f"SORA 2.5 Profil: iGRC {igrc} | {arc} | {sail}"
+)
+centroid = buffered_swe.centroid
+clon, clat = to_wgs84.transform(centroid.x, centroid.y)
+zip_app = generate_full_application_zip(
+comp, org_nr, manager, email, phone, drone, short_size,
+round(clat, 5), round(clon, 5), alt,
+pn, pl, airspace_msg, alt, igrc, arc, sail, oso_list
+)
+st.download_button(
+"Ladda ner Komplett Ansökningspaket (TSL7865 + Drifthandbok .zip)",
+zip_app,
+f"Transportstyrelsen_Ansokan_{comp.replace(' ', '_')}.zip",
+"application/zip",
+type="primary",
+use_container_width=True
+)
+st.divider()
+st.subheader(f"Förhandsvisning: SORA 2.5 Operational Safety Objectives ({sail})")
+oso_df = pd.DataFrame(oso_list, columns=("OSO-ID", "Säkerhetsmål", "Kravnivå (Robustness)"))
+st.dataframe(oso_df, use_container_width=True, hide_index=True)
 st.divider()
 st.caption(
-    "**Juridisk ansvarsfriskrivning:** AeroKlar tillhandahåller tekniskt beslutsstöd, automatiserad geodataanalys och dokumentgenerering. "
-    "En grönmarkering eller auto-beskärning utgör ingen myndighetsgaranti – den enskilde UAS-operatören bär alltid det formella juridiska ansvaret "
-    "för att säkerställa att inga skyddsobjekt syns i materialet enligt lagen (2016:319) samt att flygning sker i enlighet med EU-förordning 2019/947 och Transportstyrelsens villkor."
+"Juridisk ansvarsfriskrivning: AeroKlar tillhandahåller tekniskt beslutsstöd, automatiserad geodataanalys och dokumentgenerering. "
+"En grönmarkering eller auto-beskärning utgör ingen myndighetsgaranti – den enskilde UAS-operatören bär alltid det formella juridiska ansvaret "
+"för att säkerställa att inga skyddsobjekt syns i materialet enligt lagen (2016:319) samt att flygning sker i enlighet med EU-förordning 2019/947 och Transportstyrelsens villkor."
 )
