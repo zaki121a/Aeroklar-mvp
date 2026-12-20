@@ -173,4 +173,4 @@ with tab2:
     st.dataframe(oso_df, use_container_width=True, hide_index=True)
 
 st.divider()
-st.markdown("**Vill du uppgradera till SORA 2.5 eller köra skarpt pilotavtal (50 % rabatt)?** Kontakta **Zakariya** för demo & uppstart.")
+st.markdown("**Vill du uppgradera till SORA 2.5 eller köra skarpt pilotavtal (50 % rabatt)?** Kontakta **zakariya.osmna12@outlook.com** för demo & uppstart.")
