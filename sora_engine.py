@@ -173,3 +173,52 @@ def check_maritime_exact(lat, lon):
     except Exception:
         pass
     return False, "Landterritorium (Reservkontroll)"
+
+def evaluate_fast_track(buffered_swe, pop_density, size_idx, arc, alt, is_controlled):
+    """Avgör om kunden kan slippa SORA-kön via STS-01/02 eller PDRA, samt ger konkreta optimeringstips."""
+    # Uppskattar ruttens längd utifrån buffertzonens utsträckning
+    minx, miny, maxx, maxy = buffered_swe.bounds
+    approx_length = max(maxx - minx, maxy - miny) - (2 * alt)
+    approx_length = max(0, int(approx_length))
+
+    # 1. Standardscenario STS-01 (0 dagars kö)
+    if is_controlled and alt <= 120 and size_idx <= 1:
+        return (
+            "STS-01 (0 dagars väntetid – Endast deklaration)",
+            "Uppdraget ryms inom Standardscenario STS-01! Ni behöver ingen SORA-ansökan. Skicka in en elektronisk STS-deklaration till Transportstyrelsen och flyg imorgon.",
+            None
+        )
+
+    # 2. Standardscenario STS-02 (BVLOS upp till 2 km i glesbygd – 0 dagars kö)
+    if pop_density < 5 and alt <= 120 and approx_length <= 2000 and size_idx <= 1 and arc == "ARC-b":
+        return (
+            "STS-02 (0 dagars väntetid – BVLOS deklaration)",
+            f"Uppdraget ryms inom Standardscenario STS-02 (BVLOS i glesbygd, rutt ca {approx_length} m)! Kräver endast deklaration – 0 dagars handläggningskö.",
+            None
+        )
+
+    # 3. PDRA-G01 (Fördefinierad riskanalys – Snabbspår)
+    if pop_density < 50 and arc == "ARC-b" and size_idx <= 1:
+        tip = "Snabbspårstips: Om ni kortar rutten till under 2 000 m och flyger i glesbygd (< 5 inv/km²) slipper ni ansökan helt via STS-02."
+        return (
+            "PDRA-G01 (Snabbspår – Fördefinierad riskanalys)",
+            "Använd EASA:s färdiga mall PDRA-G01 i stället för full SORA 2.5. Kapar handläggningstiden och myndighetens granskningsavgift markant.",
+            tip
+        )
+
+    # 4. Full SORA 2.5 + Konkreta optimeringstips för att sänka SAIL-nivån
+    tips = list()
+    if alt > 50:
+        tips.append(f"Sänk flyghöjden från {alt} m till 45 m för att krympa markbufferten (Ground Risk Buffer) och potentiellt sänka SAIL-nivån.")
+    if not is_controlled:
+        tips.append("Om området kan spärras av / hägnas in (0 obehöriga på marken) sjunker risken omedelbart till SAIL I / STS-01.")
+    if arc == "ARC-c":
+        tips.append("Rutten ligger inom flygplatsens kontrollzon (CTR). Flytta rutten utanför CTR-gränsen för att slippa samråd med LFV/ATS.")
+
+    tip_text = " | ".join(tips) if tips else "Underlaget är optimerat för lägsta möjliga SAIL-nivå i zonen."
+    return (
+        "Full SORA 2.5 (Specifik kategori)",
+        "Uppdraget kräver en fullständig SORA 2.5-ansökan. Använd ert genererade TSL7865- och Drifthandbokspaket för att komma in i kön utan kompletteringsvändor.",
+        tip_text
+    )
+
