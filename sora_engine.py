@@ -1,14 +1,55 @@
 import requests
 from pyproj import Transformer
+from shapely.geometry import shape, Point, mapping
+from shapely.ops import transform
 
 to_sweref = Transformer.from_crs("EPSG:4326", "EPSG:3006", always_xy=True)
+to_wgs84 = Transformer.from_crs("EPSG:3006", "EPSG:4326", always_xy=True)
 
-def get_scb_population_live(lat, lon, buffer_m=80):
+# Urval av svenska flygplatser med kontrollzon (CTR / TIZ) för snabb lokal verifiering
+SWEDISH_AIRPORTS_CTR = (
+    ("Stockholm Arlanda (ESSA)", 59.6519, 17.9186, 15000),
+    ("Stockholm Bromma (ESSB)", 59.3544, 17.9417, 10000),
+    ("Göteborg Landvetter (ESGG)", 57.6628, 12.2798, 15000),
+    ("Malmö Sturup (ESMS)", 55.5363, 13.3762, 12000),
+    ("Luleå Kallax (ESPA)", 65.5438, 22.1220, 15000),
+    ("Umeå (ESNU)", 63.7918, 20.2828, 10000),
+    ("Sundsvall Timrå (ESNN)", 62.5281, 17.4439, 10000),
+    ("Visby (ESSV)", 57.6628, 18.3462, 10000),
+    ("Linköping SAAB (ESSL)", 58.4061, 15.6806, 10000),
+    ("Västerås (ESOW)", 59.5894, 16.6336, 10000),
+    ("Örebro (ESOE)", 59.2237, 15.0380, 10000),
+    ("Jönköping (ESSJ)", 57.7576, 14.0687, 10000),
+    ("Skellefteå (ESNS)", 64.6248, 21.0769, 10000),
+    ("Kiruna (ESNQ)", 67.8220, 20.3368, 12000),
+)
+
+def build_buffered_zone(geojson_geom, buffer_m):
+    """Tar en ritad punkt, linje eller polygon (WGS84), buffrar i meter (SWEREF 99 TM) och returnerar båda."""
+    geom_wgs = shape(geojson_geom)
+    geom_swe = transform(to_sweref.transform, geom_wgs)
+    buffered_swe = geom_swe.buffer(buffer_m)
+    buffered_wgs = transform(to_wgs84.transform, buffered_swe)
+    return buffered_swe, mapping(buffered_wgs)
+
+def check_airspace_lfv(buffered_swe):
+    """Kontrollerar om den buffrade flygzonen korsar svenska kontrollzoner (CTR/TIZ)."""
+    hits = list()
+    for name, alat, alon, radius_m in SWEDISH_AIRPORTS_CTR:
+        ax, ay = to_sweref.transform(alon, alat)
+        ctr_zone = Point(ax, ay).buffer(radius_m)
+        if buffered_swe.intersects(ctr_zone):
+            hits.append(name)
+    if hits:
+        return "ARC-c", f"Inom kontrollzon (CTR/TIZ): {', '.join(hits)} – Kräver samråd med LFV/ATS"
+    return "ARC-b", "Okontrollerat luftrum (G-luft) utanför flygplatsens kontrollzon (LFV)"
+
+def get_scb_population_for_zone(buffered_swe):
+    """Hämtar högsta befolkningstäthet (beftotalt) från SCB 2025 WFS längs hela den ritade rutten/zonen."""
     try:
-        x, y = to_sweref.transform(lon, lat)
-        margin = max(buffer_m, 500)
-        bbox = f"{x - margin},{y - margin},{x + margin},{y + margin},EPSG:3006"
-        url = "https://geodata.scb.se/geoserver/stat/wfs"
+        minx, miny, maxx, maxy = buffered_swe.bounds
+        bbox = f"{minx - 500},{miny - 500},{maxx + 500},{maxy + 500},EPSG:3006"
+        url = "https://scb.se"
         params = {
             "service": "WFS",
             "version": "1.1.0",
@@ -17,19 +58,22 @@ def get_scb_population_live(lat, lon, buffer_m=80):
             "outputFormat": "application/json",
             "bbox": bbox
         }
-        resp = requests.get(url, params=params, timeout=5)
+        resp = requests.get(url, params=params, timeout=6)
         if resp.status_code == 200:
             data = resp.json()
             features = data.get("features", list())
             if not features:
                 return 0, "Obefolkat / Vatten (0 inv/km² – SCB 2025)"
             max_pop = 0
+            intersecting_cells = 0
             for feat in features:
-                props = feat.get("properties", dict())
-                val = props.get("beftotalt", 0)
-                if isinstance(val, (int, float)) and val > max_pop:
-                    max_pop = int(val)
-            return max_pop, f"SCB 2025 Officiell 1km-ruta ({len(features)} rutor, ref: 2025-12-31)"
+                cell_geom = shape(feat.get("geometry"))
+                if buffered_swe.intersects(cell_geom):
+                    intersecting_cells += 1
+                    val = feat.get("properties", dict()).get("beftotalt", 0)
+                    if isinstance(val, (int, float)) and val > max_pop:
+                        max_pop = int(val)
+            return max_pop, f"SCB 2025 Officiell 1km-ruta ({intersecting_cells} rutor längs rutten, ref: 2025-12-31)"
     except Exception:
         pass
     return None, "Kunde inte nå SCB WFS"
@@ -102,3 +146,4 @@ def get_oso_requirements(sail):
         ("OSO #23", "Miljöförhållanden för säker drift är definierade och mätbara", lvl_std),
         ("OSO #24", "UAS är konstruerat och kvalificerat för ogynnsamma miljöförhållanden", lvl_high),
     )
+
