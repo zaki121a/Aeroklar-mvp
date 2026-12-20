@@ -268,7 +268,7 @@ with tab2:
             geom_type = st.session_state.drawn_geom.get("type", "Point")
             st.caption(f"Aktiv geometri: **{geom_type}** | Blå zon = **{alt} m** Ground Risk Buffer (1:1)")
 
-    with cr:
+        with cr:
         if ctrl:
             pn, pl = 0, "Kontrollerat markområde (0 inv/km²)"
         else:
@@ -280,7 +280,7 @@ with tab2:
         igrc, sail, oso_list = calculate_sora25_full(pn, size_idx, arc)
         short_size = drone_size.split(" (")[0]
 
-                if arc == "ARC-c":
+        if arc == "ARC-c":
             st.warning(f"**Luftrum (LFV-koll):** {airspace_msg}")
         else:
             st.success(f"**Luftrum (LFV-koll):** {airspace_msg}")
@@ -291,21 +291,23 @@ with tab2:
         k3.markdown(f'<div class="metric-card"><div class="metric-label">Riskklass</div><div class="metric-value">{sail}</div></div>', unsafe_allow_html=True)
         st.write("")
 
-centroid = buffered_swe.centroid
-clon, clat = to_wgs84.transform(centroid.x, centroid.y)
-zip_app = generate_full_application_zip(
-comp, org_nr, manager, email, phone, drone, short_size,
-round(clat, 5), round(clon, 5), alt,
-pn, pl, airspace_msg, alt, igrc, arc, sail, oso_list
-)
-st.download_button(
-"Ladda ner Komplett Ansökningspaket (TSL7865 + Drifthandbok .zip)",
-zip_app,
-f"Transportstyrelsen_Ansokan_{comp.replace(' ', '_')}.zip",
-"application/zip",
-type="primary",
-use_container_width=True
-)
+        centroid = buffered_swe.centroid
+        clon, clat = to_wgs84.transform(centroid.x, centroid.y)
+
+        zip_app = generate_full_application_zip(
+            comp, org_nr, manager, email, phone, drone, short_size,
+            round(clat, 5), round(clon, 5), alt,
+            pn, pl, airspace_msg, alt, igrc, arc, sail, oso_list
+        )
+        st.download_button(
+            "Ladda ner Komplett Ansökningspaket (TSL7865 + Drifthandbok .zip)",
+            zip_app,
+            f"Transportstyrelsen_Ansokan_{comp.replace(' ', '_')}.zip",
+            "application/zip",
+            type="primary",
+            use_container_width=True
+        )
+
 st.divider()
 st.subheader(f"Förhandsvisning: SORA 2.5 Operational Safety Objectives ({sail})")
 oso_df = pd.DataFrame(oso_list, columns=("OSO-ID", "Säkerhetsmål", "Kravnivå (Robustness)"))
