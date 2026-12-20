@@ -1,10 +1,12 @@
 import streamlit as st
 import pandas as pd
 import zipfile, io, re, folium
+from folium.plugins import Draw
 from streamlit_folium import st_folium
 from PIL import Image, ImageDraw
-from sora_engine import get_scb_population_live, calculate_sora25_full
+from sora_engine import build_buffered_zone, check_airspace_lfv, get_scb_population_for_zone, calculate_sora25_full
 from doc_generator import generate_full_operations_manual
+
 
 st.set_page_config(page_title="AeroKlar V2 - Svensk Drönar-Compliance", layout="wide")
 st.title("AeroKlar – Compliance-plattform för svenska drönaroperatörer")
