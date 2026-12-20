@@ -76,7 +76,7 @@ if not st.session_state.authenticated:
                 else:
                     st.error("Ogiltig pilotkod.")
             st.divider()
-            st.markdown("**Saknar ni pilotkod?**  \nBoka en 10-minuters demo eller begär pilotåtkomst av **Zakariya**.")
+            st.markdown("**Saknar ni pilotkod?**  \nBoka en 10-minuters demo eller begär pilotåtkomst av **zakariya.osman12@outlook.com**.")
 
     st.divider()
     st.caption("AeroKlar | Säker svensk databehandling enligt Zero-Retention-principen & lagen (2016:319).")
