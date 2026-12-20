@@ -91,13 +91,13 @@ with tab1:
                 x2.image(ci, caption=f"Auto-beskuren: {fn}", use_container_width=True)
 
 with tab2:
-    st.subheader("SORA 2.5 Kartmotor (SCB 2025 Live-WFS) & Komplett Drifthandbok")
+    st.subheader("SORA 2.5 Kartmotor (SCB 2025 + LFV Luftrum) & Drifthandbok")
+    st.markdown("Använd **ritverktygen till vänster i kartan** för att rita en **flygkorridor (linje)**, ett **arbetsområde (polygon)** eller en **startpunkt**.")
 
-    if "lat" not in st.session_state:
-        st.session_state.lat = 59.4032
-        st.session_state.lon = 17.9445
+    if "drawn_geom" not in st.session_state:
+        st.session_state.drawn_geom = {"type": "Point", "coordinates": (17.9445, 59.4032)}
 
-    cl, cr = st.columns((1.15, 1))
+    cl, cr = st.columns((1.2, 1))
     with cr:
         comp = st.text_input("Företagsnamn", "Nordic Drönarmätning AB")
         c_org, c_mgr = st.columns(2)
@@ -115,51 +115,66 @@ with tab2:
 
         alt = st.slider("Max flyghöjd AGL (m)", 30, 120, 80)
         ctrl = st.checkbox("Inhägnat / kontrollerat industriområde (0 obehöriga på marken)")
-        air = st.selectbox("Luftrum (LFV)", ("Okontrollerat luftrum (G-luft)", "Inom kontrollzon (CTR)"))
+
+    buffered_swe, buffered_wgs = build_buffered_zone(st.session_state.drawn_geom, alt)
+    arc, airspace_msg = check_airspace_lfv(buffered_swe)
 
     with cl:
-        st.markdown("**1. Klicka var som helst i Sverige på kartan för att hämta SCB 2025-befolkning:**")
-        m = folium.Map(location=(st.session_state.lat, st.session_state.lon), zoom_start=12, attr="© OpenStreetMap")
-        folium.Marker((st.session_state.lat, st.session_state.lon), tooltip="Vald startplats").add_to(m)
-        folium.Circle(
-            location=(st.session_state.lat, st.session_state.lon),
-            radius=alt,
-            color="red",
-            fill=True,
-            fill_opacity=0.2,
-            tooltip=f"Ground Risk Buffer ({alt} m)"
+        st.markdown("**1. Rita flygkorridor (linje) eller flygområde (polygon) på kartan:**")
+        m = folium.Map(location=(59.4032, 17.9445), zoom_start=11, attr="© OpenStreetMap")
+        Draw(
+            export=False,
+            draw_options={"polyline": True, "polygon": True, "rectangle": True, "marker": True, "circle": False, "circlemarker": False},
+            edit_options={"edit": False}
         ).add_to(m)
-        m.add_child(folium.LatLngPopup())
-        md = st_folium(m, height=400, width=600)
-        if md and md.get("last_clicked"):
-            st.session_state.lat = round(md.get("last_clicked").get("lat"), 5)
-            st.session_state.lon = round(md.get("last_clicked").get("lng"), 5)
-            st.rerun()
-        st.caption(f"Koordinater (WGS84): **{st.session_state.lat}, {st.session_state.lon}** (Röd cirkel = {alt} m Ground Risk Buffer)")
+
+        folium.GeoJson(
+            buffered_wgs,
+            style_function=lambda x: {"fillColor": "#ff4b4b", "color": "#ff4b4b", "weight": 2, "fillOpacity": 0.25},
+            tooltip=f"SORA 2.5 Ground Risk Buffer ({alt} m)"
+        ).add_to(m)
+
+        md = st_folium(m, height=430, width=620)
+        if md and md.get("last_active_drawing"):
+            new_geom = md.get("last_active_drawing").get("geometry")
+            if new_geom and new_geom != st.session_state.drawn_geom:
+                st.session_state.drawn_geom = new_geom
+                st.rerun()
+
+        geom_type = st.session_state.drawn_geom.get("type", "Point")
+        st.caption(f"Aktiv geometri: **{geom_type}** | Röd zon = **{alt} m** Ground Risk Buffer (1:1)")
 
     with cr:
         if ctrl:
             pn, pl = 0, "Kontrollerat markområde (0 inv/km²)"
         else:
-            with st.spinner("Hämtar officiell 1x1 km-ruta från SCB 2025..."):
-                pn, pl = get_scb_population_live(st.session_state.lat, st.session_state.lon, alt)
+            with st.spinner("Analyserar SCB 2025-rutor längs hela rutten..."):
+                pn, pl = get_scb_population_for_zone(buffered_swe)
                 if pn is None:
                     pn, pl = 25, "Reservvärde (SCB WFS svarade ej)"
 
-        arc = "ARC-b" if "Okontrollerat" in air else "ARC-c"
         igrc, sail, oso_list = calculate_sora25_full(pn, size_idx, arc)
         short_size = drone_size.split(" (")[0]
 
+        if arc == "ARC-c":
+            st.warning(f"**Luftrum (Automatisk LFV-koll):** {airspace_msg}")
+        else:
+            st.success(f"**Luftrum (Automatisk LFV-koll):** {airspace_msg}")
+
         st.info(
-            f"**SCB 2025 Befolkning:** {pn} inv/km² ({pl})\n\n"
-            f"**Ground Risk Buffer (1:1):** {alt} m runt flygzon\n\n"
-            f"**SORA 2.5 Resultat:** iGRC {igrc} | {arc} | **{sail}** (24 OSO-krav genererade)"
+            f"**SCB 2025 Max Befolkning:** {pn} inv/km² ({pl})\n\n"
+            f"**Ground Risk Buffer (1:1):** {alt} m runt {geom_type}\n\n"
+            f"**SORA 2.5 Profil:** iGRC {igrc} | {arc} | **{sail}**"
         )
+
+        centroid = buffered_swe.centroid
+        from sora_engine import to_wgs84
+        clon, clat = to_wgs84.transform(centroid.x, centroid.y)
 
         docx_b = generate_full_operations_manual(
             comp, org_nr, manager, drone, short_size,
-            st.session_state.lat, st.session_state.lon, alt,
-            pn, pl, air, alt, igrc, arc, sail, oso_list
+            round(clat, 5), round(clon, 5), alt,
+            pn, pl, airspace_msg, alt, igrc, arc, sail, oso_list
         )
         st.download_button(
             "Ladda ner Komplett Drifthandbok + OSO 01–24 (.docx)",
@@ -173,6 +188,7 @@ with tab2:
     st.subheader(f"Förhandsvisning: SORA 2.5 Operational Safety Objectives ({sail})")
     oso_df = pd.DataFrame(oso_list, columns=("OSO-ID", "Säkerhetsmål", "Kravnivå (Robustness)"))
     st.dataframe(oso_df, use_container_width=True, hide_index=True)
+
 
 st.divider()
 st.markdown("**Vill du uppgradera till SORA 2.5 eller köra skarpt pilotavtal (50 % rabatt)?** Kontakta **zakariya.osmna12@outlook.com** för demo & uppstart.")
