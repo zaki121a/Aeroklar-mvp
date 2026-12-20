@@ -6,26 +6,48 @@ import zipfile, io, re, folium
 from folium.plugins import Draw
 from streamlit_folium import st_folium
 from PIL import Image, ImageDraw
-from sora_engine import build_buffered_zone, check_airspace_lfv, get_scb_population_for_zone, calculate_sora25_full
+from sora_engine import build_buffered_zone, check_airspace_lfv, get_scb_population_for_zone, calculate_sora25_full, check_maritime_exact, to_wgs84
 from doc_generator import generate_full_application_zip
 
 st.set_page_config(page_title="AeroKlar V2 - Svensk Drönar-Compliance", layout="wide")
-st.title("AeroKlar – Compliance-plattform för svenska drönaroperatörer")
-st.caption("Skarp V2-motor: Automatisk bildsortering & GDPR-blur + SCB 2025 Geodata, LFV-luftrum & TSL7865-ansökan.")
 
-tab1, tab2 = st.tabs(("1. Lantmäteri-tvätten & GDPR-blur", "2. SORA 2.5 Kartmotor & TSL7865-paket"))
+# --- INLOGGNINGSSKYDD (PILOTPORTAL) ---
+if "authenticated" not in st.session_state:
+    st.session_state.authenticated = False
+
+if not st.session_state.authenticated:
+    st.title("AeroKlar – Svensk Drönar-Compliance")
+    st.markdown("Välkommen till **AeroKlar Pilotportal**. Ange er inbjudningskod för att logga in i plattformen.")
+    col_l, _ = st.columns((1, 2))
+    with col_l:
+        pwd = st.text_input("Pilotkod / Lösenord", type="password", placeholder="T.ex. AEROKLAR2027")
+        if st.button("Logga in", type="primary"):
+            # Ändra lösenordet nedan eller lägg in det i Streamlit Secrets under PILOT_PASSWORD
+            valid_pwd = st.secrets.get("PILOT_PASSWORD", "AEROKLAR2027")
+            if pwd == valid_pwd:
+                st.session_state.authenticated = True
+                st.rerun()
+            else:
+                st.error("Felaktig pilotkod. Kontakta Zakariya för åtkomst.")
+    st.divider()
+    st.caption("AeroKlar AB (under bildande) | All databehandling sker enligt Zero-Retention-principen.")
+    st.stop()
+
+# --- HUVUDAPPLIKATION (EFTER INLOGGNING) ---
+c_head, c_out = st.columns((5, 1))
+c_head.title("AeroKlar – Compliance-plattform för svenska drönaroperatörer")
+if c_out.button("Logga ut"):
+    st.session_state.authenticated = False
+    st.rerun()
+
+st.caption("Skarp V2-motor: Bildsortering, Kustkontroll (Sjöfartsverket) & GDPR-blur + SCB 2025 Geodata, LFV-luftrum & TSL7865-paket.")
+tab1, tab2 = st.tabs(("1. Lantmäteri-tvätten & Sjöfartsverket", "2. SORA 2.5 Kartmotor & TSL7865-paket"))
 
 def extract_xmp(data, tag):
     m = re.search(rf'(?:drone-dji:)?{tag}="([^"]+)"'.encode(), data)
     return float(m.group(1)) if m else None
 
-def check_maritime(lat, lon):
-    if lat is None or lon is None:
-        return False
-    return (55.3 <= lat <= 65.8 and lon >= 18.2) or (55.3 <= lat <= 59.0 and lon <= 12.1)
-
 def apply_gdpr_blur(pil_img):
-    """Detekterar och suddar ansikten (GDPR) automatiskt med OpenCV."""
     img_np = np.array(pil_img.convert("RGB"))
     gray = cv2.cvtColor(img_np, cv2.COLOR_RGB2GRAY)
     face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
@@ -37,10 +59,10 @@ def apply_gdpr_blur(pil_img):
 
 def create_demos():
     demos = (
-        ("DJI_001_Tak_Nadir.jpg", -90.0, 59.4032, 17.9445, 65.0, (46, 125, 50)),
-        ("DJI_002_Tomt_Kartering.jpg", -84.5, 59.4038, 17.9455, 80.0, (56, 142, 60)),
-        ("DJI_003_Fasad_Sned.jpg", -45.0, 59.4042, 17.9465, 55.0, (245, 166, 35)),
-        ("DJI_004_Horisont.jpg", -12.0, 59.4050, 17.9480, 115.0, (211, 47, 47)),
+        ("DJI_001_Tak_Kista_Nadir.jpg", -90.0, 59.4032, 17.9445, 65.0, (46, 125, 50)),
+        ("DJI_002_Vaxholm_Skargard_Kust.jpg", -88.0, 59.4025, 18.3650, 75.0, (25, 118, 210)),
+        ("DJI_003_Fasad_Snedvinkel.jpg", -45.0, 59.4042, 17.9465, 55.0, (245, 166, 35)),
+        ("DJI_004_Oversikt_Horisont.jpg", -12.0, 59.4050, 17.9480, 115.0, (211, 47, 47)),
     )
     out = list()
     for name, pitch, lat, lon, alt, col in demos:
@@ -53,55 +75,57 @@ def create_demos():
         out.append((name, buf.getvalue() + xmp))
     return out
 with tab1:
-    st.warning("**Demoläge (Zero-Retention):** Råbilder behandlas enbart i RAM-minne och sparas aldrig på disk. Ladda upp testbilder här – för skarpa skyddsklassade uppdrag driftsätts AeroKlar i isolerad svensk servermiljö.")
-    st.subheader("Automatisk bildsortering, horisontbeskärning & GDPR-anonymisering")
+    st.warning("**Säkerhet & Zero-Retention:** Uppladdade filer behandlas uteslutande i RAM-minnet och raderas omedelbart efter nedladdning.")
+    st.subheader("Automatisk bildsortering, kustlinjekontroll (Sjöfartsverket) & GDPR-blur")
     c1, c2 = st.columns((2, 1))
     up = c1.file_uploader("Ladda upp drönarbilder (JPG/JPEG)", type=("jpg", "jpeg"), accept_multiple_files=True)
     enable_gdpr = c1.checkbox("Aktivera automatisk GDPR-suddning (blur) av ansikten på leveransklara bilder", value=True)
     c2.write("")
-    demo = c2.button("Testa med 4 exempelbilder (1-klicks demo)")
+    demo = c2.button("Testa med 4 exempelbilder (inkl. skärgårdsbild)")
     files = list((f.name, f.read()) for f in up) if up else (create_demos() if demo else list())
     if files:
         res, prevs, zbuf = list(), list(), io.BytesIO()
-        with zipfile.ZipFile(zbuf, "w", zipfile.ZIP_DEFLATED) as zf:
-            for fn, raw in files:
-                p = extract_xmp(raw, "GimbalPitchDegree")
-                lat = extract_xmp(raw, "GpsLatitude")
-                lon = extract_xmp(raw, "GpsLongitude")
-                alt = extract_xmp(raw, "RelativeAltitude")
-                sea = check_maritime(lat, lon)
-                blurred_count = 0
+        with st.spinner("Kontrollerar kameravinklar och svensk kustlinje (SCB/Sjöfartsverket)..."):
+            with zipfile.ZipFile(zbuf, "w", zipfile.ZIP_DEFLATED) as zf:
+                for fn, raw in files:
+                    p = extract_xmp(raw, "GimbalPitchDegree")
+                    lat = extract_xmp(raw, "GpsLatitude")
+                    lon = extract_xmp(raw, "GpsLongitude")
+                    alt = extract_xmp(raw, "RelativeAltitude")
+                    is_sea, sea_msg = check_maritime_exact(lat, lon)
+                    blurred_count = 0
 
-                if p is not None and p <= -75.0 and not sea:
-                    stt = "GRÖN (Troligt undantag)"
-                    out_bytes = raw
-                    if enable_gdpr:
+                    if p is not None and p <= -75.0 and not is_sea:
+                        stt = "GRÖN (Troligt undantag – Lantmäteriet)"
+                        out_bytes = raw
+                        if enable_gdpr:
+                            im = Image.open(io.BytesIO(raw))
+                            im_blur, blurred_count = apply_gdpr_blur(im)
+                            ib = io.BytesIO()
+                            im_blur.save(ib, format="JPEG", quality=95)
+                            out_bytes = ib.getvalue()
+                        zf.writestr(f"1_GRON_Leveransklara/{fn}", out_bytes)
+                    elif p is not None and -75.0 < p <= -35.0 and not is_sea:
+                        stt = "GUL (Auto-beskuren – Kontrollera)"
                         im = Image.open(io.BytesIO(raw))
-                        im_blur, blurred_count = apply_gdpr_blur(im)
+                        w, h = im.size
+                        cr = im.crop((0, int(h * 0.35), w, h))
+                        if enable_gdpr:
+                            cr, blurred_count = apply_gdpr_blur(cr)
                         ib = io.BytesIO()
-                        im_blur.save(ib, format="JPEG", quality=95)
-                        out_bytes = ib.getvalue()
-                    zf.writestr(f"1_GRON_Leveransklara/{fn}", out_bytes)
-                elif p is not None and -75.0 < p <= -35.0 and not sea:
-                    stt = "GUL (Auto-beskuren)"
-                    im = Image.open(io.BytesIO(raw))
-                    w, h = im.size
-                    cr = im.crop((0, int(h * 0.35), w, h))
-                    if enable_gdpr:
-                        cr, blurred_count = apply_gdpr_blur(cr)
-                    ib = io.BytesIO()
-                    cr.save(ib, format="JPEG", quality=95)
-                    zf.writestr(f"2_GUL_AutoBeskurna/BESKUREN_{fn}", ib.getvalue())
-                    prevs.append((fn, im, cr))
-                else:
-                    stt = "RÖD (Sjöfartsverket)" if sea else "RÖD (Lantmäteriet)"
-                    zf.writestr(f"3_ROD_Ansokan/{fn}", raw)
-                res.append({"Filnamn": fn, "Status": stt, "Vinkel": p, "GDPR_Suddade": blurred_count, "lat": lat, "lon": lon, "Höjd": alt})
-            df = pd.DataFrame(res)
-            zf.writestr("ansokningsunderlag.csv", df.to_csv(index=False, sep=";").encode("utf-8"))
-        st.success(f"Analyserade {len(files)} bilder!")
-        colA, colB = st.columns((1.35, 1))
-        colA.dataframe(df.loc[:, ("Filnamn", "Status", "Vinkel", "GDPR_Suddade", "Höjd")], use_container_width=True)
+                        cr.save(ib, format="JPEG", quality=95)
+                        zf.writestr(f"2_GUL_AutoBeskurna/BESKUREN_{fn}", ib.getvalue())
+                        prevs.append((fn, im, cr))
+                    else:
+                        stt = f"RÖD ({sea_msg})" if is_sea else "RÖD (Horisont/Vinkel – Lantmäteriet)"
+                        zf.writestr(f"3_ROD_Ansokan/{fn}", raw)
+                    res.append({"Filnamn": fn, "Status": stt, "Vinkel": p, "GDPR_Suddade": blurred_count, "lat": lat, "lon": lon, "Höjd": alt})
+                df = pd.DataFrame(res)
+                zf.writestr("ansokningsunderlag.csv", df.to_csv(index=False, sep=";").encode("utf-8"))
+
+        st.success(f"Analyserade {len(files)} bilder mot kameravinkel och kustlinje!")
+        colA, colB = st.columns((1.4, 1))
+        colA.dataframe(df.loc[:, ("Filnamn", "Status", "Vinkel", "GDPR_Suddade")], use_container_width=True)
         colA.download_button("Ladda ner ZIP-paket (Sorterade mappar + CSV)", zbuf.getvalue(), "AeroKlar_Leveranspaket.zip", "application/zip", type="primary")
         mdf = df.dropna(subset=("lat", "lon"))
         if not mdf.empty:
@@ -193,7 +217,6 @@ with tab2:
         )
 
         centroid = buffered_swe.centroid
-        from sora_engine import to_wgs84
         clon, clat = to_wgs84.transform(centroid.x, centroid.y)
 
         zip_app = generate_full_application_zip(
@@ -214,5 +237,10 @@ with tab2:
     oso_df = pd.DataFrame(oso_list, columns=("OSO-ID", "Säkerhetsmål", "Kravnivå (Robustness)"))
     st.dataframe(oso_df, use_container_width=True, hide_index=True)
 
+# --- JURIDISK ANSVARSFRISKRIVNING ---
 st.divider()
-st.markdown("**Vill du uppgradera till SORA 2.5 eller köra skarpt pilotavtal (50 % rabatt)?** Kontakta **zakariya.osman12@outlook.com** för demo & uppstart.")
+st.caption(
+    "**Juridisk ansvarsfriskrivning:** AeroKlar tillhandahåller tekniskt beslutsstöd, automatiserad geodataanalys och dokumentgenerering. "
+    "En grönmarkering eller auto-beskärning utgör ingen myndighetsgaranti – den enskilde UAS-operatören bär alltid det formella juridiska ansvaret "
+    "för att säkerställa att inga skyddsobjekt syns i materialet enligt lagen (2016:319) samt att flygning sker i enlighet med EU-förordning 2019/947 och Transportstyrelsens villkor."
+)
