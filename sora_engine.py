@@ -29,14 +29,14 @@ def get_scb_population_live(lat, lon, buffer_m=80):
                 return 0, "Obefolkat / Vatten (0 inv/km² – SCB 2025)"
             
             # Hämta högsta befolkningstalet bland de berörda 1x1 km-rutorna
-            max_pop = 0
+                        max_pop = 0
             for feat in features:
                 props = feat.get("properties", dict())
-                # SCB använder vanligen kolumnnamnet 'beftot' eller 'pop'
-                val = props.get("beftot") or props.get("pop") or props.get("befolkning") or 0
+                val = props.get("beftotalt", 0)
                 if isinstance(val, (int, float)) and val > max_pop:
                     max_pop = int(val)
-            return max_pop, f"SCB 2025 Officiell 1km-ruta ({len(features)} rutor analyserade)"
+            return max_pop, f"SCB 2025 Officiell 1km-ruta ({len(features)} rutor analyserade, ref: 2025-12-31)"
+
     except Exception:
         pass
     return None, "Kunde inte nå SCB WFS – kontrollera nätverk"
