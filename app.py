@@ -7,6 +7,7 @@ from folium.plugins import Draw
 from streamlit_folium import st_folium
 from PIL import Image, ImageDraw
 from sora_engine import build_buffered_zone, check_airspace_lfv, get_scb_population_for_zone, calculate_sora25_full, check_maritime_exact, to_wgs84
+from sora_engine import build_buffered_zone, check_airspace_lfv, get_scb_population_for_zone, calculate_sora25_full, check_maritime_exact, evaluate_fast_track, to_wgs84
 from doc_generator import generate_full_application_zip
 
 st.set_page_config(page_title="AeroKlar – Svensk Drönar-Compliance", layout="wide")
@@ -197,6 +198,13 @@ with tab1:
                 zf.writestr("ansokningsunderlag.csv", df.to_csv(index=False, sep=";").encode("utf-8"))
 
         st.success(f"Analyserade {len(files)} bilder mot kameravinkel och kustlinje!")
+                green_yellow_cnt = sum(1 for r in res if "GRÖN" in r["Status"] or "GUL" in r["Status"])
+        red_cnt = len(res) - green_yellow_cnt
+        st.info(
+            f"**Resultat för Lantmäteriet:** **{green_yellow_cnt} av {len(res)} bilder** klarar undantagsreglerna och kan levereras till kund **idag (0 dagars väntan)**. "
+            f"Endast **{red_cnt} bilder** behöver skickas in för granskning (paketerade i mapp 3)."
+        )
+
         colA, colB = st.columns((1.4, 1))
         colA.dataframe(df.loc[:, ("Filnamn", "Status", "Vinkel", "GDPR_Suddade")], use_container_width=True)
         colA.download_button("Ladda ner ZIP-paket (Sorterade mappar + CSV)", zbuf.getvalue(), "AeroKlar_Leveranspaket.zip", "application/zip", type="primary")
