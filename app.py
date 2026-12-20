@@ -1,18 +1,19 @@
 import streamlit as st
 import pandas as pd
+import numpy as np
+import cv2
 import zipfile, io, re, folium
 from folium.plugins import Draw
 from streamlit_folium import st_folium
 from PIL import Image, ImageDraw
 from sora_engine import build_buffered_zone, check_airspace_lfv, get_scb_population_for_zone, calculate_sora25_full
-from doc_generator import generate_full_operations_manual
-
+from doc_generator import generate_full_application_zip
 
 st.set_page_config(page_title="AeroKlar V2 - Svensk Drönar-Compliance", layout="wide")
 st.title("AeroKlar – Compliance-plattform för svenska drönaroperatörer")
-st.caption("Skarp V2-motor: Automatisk bildsortering (2016:319) + SCB 2025 Geodata & SORA 2.5 Drifthandbok (TSL7865).")
+st.caption("Skarp V2-motor: Automatisk bildsortering & GDPR-blur + SCB 2025 Geodata, LFV-luftrum & TSL7865-ansökan.")
 
-tab1, tab2 = st.tabs(("1. Lantmäteri-tvätten (Bildsortering & Undantag)", "2. SORA 2.5 Kartmotor (SCB 2025) & Drifthandbok"))
+tab1, tab2 = st.tabs(("1. Lantmäteri-tvätten & GDPR-blur", "2. SORA 2.5 Kartmotor & TSL7865-paket"))
 
 def extract_xmp(data, tag):
     m = re.search(rf'(?:drone-dji:)?{tag}="([^"]+)"'.encode(), data)
@@ -22,6 +23,17 @@ def check_maritime(lat, lon):
     if lat is None or lon is None:
         return False
     return (55.3 <= lat <= 65.8 and lon >= 18.2) or (55.3 <= lat <= 59.0 and lon <= 12.1)
+
+def apply_gdpr_blur(pil_img):
+    """Detekterar och suddar ansikten (GDPR) automatiskt med OpenCV."""
+    img_np = np.array(pil_img.convert("RGB"))
+    gray = cv2.cvtColor(img_np, cv2.COLOR_RGB2GRAY)
+    face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+    faces = face_cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=4, minSize=(20, 20))
+    for (x, y, w, h) in faces:
+        roi = img_np[y:y+h, x:x+w]
+        img_np[y:y+h, x:x+w] = cv2.GaussianBlur(roi, (51, 51), 30)
+    return Image.fromarray(img_np), len(faces)
 
 def create_demos():
     demos = (
@@ -41,10 +53,11 @@ def create_demos():
         out.append((name, buf.getvalue() + xmp))
     return out
 with tab1:
-    st.subheader("Automatisk bildsortering & beskärning enligt lagen (2016:319)")
+    st.warning("**Demoläge (Zero-Retention):** Råbilder behandlas enbart i RAM-minne och sparas aldrig på disk. Ladda upp testbilder här – för skarpa skyddsklassade uppdrag driftsätts AeroKlar i isolerad svensk servermiljö.")
+    st.subheader("Automatisk bildsortering, horisontbeskärning & GDPR-anonymisering")
     c1, c2 = st.columns((2, 1))
     up = c1.file_uploader("Ladda upp drönarbilder (JPG/JPEG)", type=("jpg", "jpeg"), accept_multiple_files=True)
-    c2.write("")
+    enable_gdpr = c1.checkbox("Aktivera automatisk GDPR-suddning (blur) av ansikten på leveransklara bilder", value=True)
     c2.write("")
     demo = c2.button("Testa med 4 exempelbilder (1-klicks demo)")
     files = list((f.name, f.read()) for f in up) if up else (create_demos() if demo else list())
@@ -57,14 +70,25 @@ with tab1:
                 lon = extract_xmp(raw, "GpsLongitude")
                 alt = extract_xmp(raw, "RelativeAltitude")
                 sea = check_maritime(lat, lon)
+                blurred_count = 0
+
                 if p is not None and p <= -75.0 and not sea:
                     stt = "GRÖN (Troligt undantag)"
-                    zf.writestr(f"1_GRON_Leveransklara/{fn}", raw)
+                    out_bytes = raw
+                    if enable_gdpr:
+                        im = Image.open(io.BytesIO(raw))
+                        im_blur, blurred_count = apply_gdpr_blur(im)
+                        ib = io.BytesIO()
+                        im_blur.save(ib, format="JPEG", quality=95)
+                        out_bytes = ib.getvalue()
+                    zf.writestr(f"1_GRON_Leveransklara/{fn}", out_bytes)
                 elif p is not None and -75.0 < p <= -35.0 and not sea:
                     stt = "GUL (Auto-beskuren)"
                     im = Image.open(io.BytesIO(raw))
                     w, h = im.size
                     cr = im.crop((0, int(h * 0.35), w, h))
+                    if enable_gdpr:
+                        cr, blurred_count = apply_gdpr_blur(cr)
                     ib = io.BytesIO()
                     cr.save(ib, format="JPEG", quality=95)
                     zf.writestr(f"2_GUL_AutoBeskurna/BESKUREN_{fn}", ib.getvalue())
@@ -72,12 +96,12 @@ with tab1:
                 else:
                     stt = "RÖD (Sjöfartsverket)" if sea else "RÖD (Lantmäteriet)"
                     zf.writestr(f"3_ROD_Ansokan/{fn}", raw)
-                res.append({"Filnamn": fn, "Status": stt, "Vinkel": p, "lat": lat, "lon": lon, "Höjd": alt})
+                res.append({"Filnamn": fn, "Status": stt, "Vinkel": p, "GDPR_Suddade": blurred_count, "lat": lat, "lon": lon, "Höjd": alt})
             df = pd.DataFrame(res)
             zf.writestr("ansokningsunderlag.csv", df.to_csv(index=False, sep=";").encode("utf-8"))
         st.success(f"Analyserade {len(files)} bilder!")
-        colA, colB = st.columns((1.3, 1))
-        colA.dataframe(df.loc[:, ("Filnamn", "Status", "Vinkel", "Höjd")], use_container_width=True)
+        colA, colB = st.columns((1.35, 1))
+        colA.dataframe(df.loc[:, ("Filnamn", "Status", "Vinkel", "GDPR_Suddade", "Höjd")], use_container_width=True)
         colA.download_button("Ladda ner ZIP-paket (Sorterade mappar + CSV)", zbuf.getvalue(), "AeroKlar_Leveranspaket.zip", "application/zip", type="primary")
         mdf = df.dropna(subset=("lat", "lon"))
         if not mdf.empty:
@@ -91,18 +115,19 @@ with tab1:
                 x2.image(ci, caption=f"Auto-beskuren: {fn}", use_container_width=True)
 
 with tab2:
-    st.subheader("SORA 2.5 Kartmotor (SCB 2025 + LFV Luftrum) & Drifthandbok")
-    st.markdown("Använd **ritverktygen till vänster i kartan** för att rita en **flygkorridor (linje)**, ett **arbetsområde (polygon)** eller en **startpunkt**.")
-
+    st.subheader("SORA 2.5 Kartmotor (SCB 2025 + LFV Luftrum) & TSL7865-ansökan")
     if "drawn_geom" not in st.session_state:
         st.session_state.drawn_geom = {"type": "Point", "coordinates": (17.9445, 59.4032)}
 
-    cl, cr = st.columns((1.2, 1))
+    cl, cr = st.columns((1.15, 1))
     with cr:
         comp = st.text_input("Företagsnamn", "Nordic Drönarmätning AB")
         c_org, c_mgr = st.columns(2)
         org_nr = c_org.text_input("Org.nr", "559123-4567")
         manager = c_mgr.text_input("Verksamhetsansvarig", "Anna Andersson")
+        c_em, c_ph = st.columns(2)
+        email = c_em.text_input("E-post (delgivning)", "drift@nordicdronar.se")
+        phone = c_ph.text_input("Telefon", "070-123 45 67")
 
         drone = st.text_input("Drönarmodell (Valfri tillverkare/modell)", "DJI Matrice 350 RTK / AIROLIT / Egenbyggd")
         size_options = (
@@ -171,16 +196,16 @@ with tab2:
         from sora_engine import to_wgs84
         clon, clat = to_wgs84.transform(centroid.x, centroid.y)
 
-        docx_b = generate_full_operations_manual(
-            comp, org_nr, manager, drone, short_size,
+        zip_app = generate_full_application_zip(
+            comp, org_nr, manager, email, phone, drone, short_size,
             round(clat, 5), round(clon, 5), alt,
             pn, pl, airspace_msg, alt, igrc, arc, sail, oso_list
         )
         st.download_button(
-            "Ladda ner Komplett Drifthandbok + OSO 01–24 (.docx)",
-            docx_b,
-            f"SORA25_Komplett_Drifthandbok_{comp.replace(' ', '_')}.docx",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "Ladda ner Komplett Ansökningspaket (TSL7865 + Drifthandbok .zip)",
+            zip_app,
+            f"Transportstyrelsen_Ansokan_{comp.replace(' ', '_')}.zip",
+            "application/zip",
             type="primary"
         )
 
@@ -189,6 +214,5 @@ with tab2:
     oso_df = pd.DataFrame(oso_list, columns=("OSO-ID", "Säkerhetsmål", "Kravnivå (Robustness)"))
     st.dataframe(oso_df, use_container_width=True, hide_index=True)
 
-
 st.divider()
-st.markdown("**Vill du uppgradera till SORA 2.5 eller köra skarpt pilotavtal (50 % rabatt)?** Kontakta **zakariya.osmna12@outlook.com** för demo & uppstart.")
+st.markdown("**Vill du uppgradera till SORA 2.5 eller köra skarpt pilotavtal (50 % rabatt)?** Kontakta **zakariya.osman12@outlook.com** för demo & uppstart.")
