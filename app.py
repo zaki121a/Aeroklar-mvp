@@ -41,26 +41,27 @@ def create_demos():
 def make_docx(comp, drone, lat, lon, alt, pop_n, pop_l, air, grb, igrc, arc, sail):
     doc = Document()
     doc.add_heading("DRIFTHANDBOK - SORA 2.5", 0)
-    doc.add_paragraph("Genererad via AeroKlar | Underlag för Transportstyrelsen (TSL7865)")
+    doc.add_paragraph("Genererad via AeroKlar | Underlag för Transportstyrelsen (TSL7865 / EASA Form 208)")
     t = doc.add_table(rows=6, cols=2)
     t.style = "Table Grid"
     rows = [
         ("Operatör", comp),
         ("Luftfartyg", drone),
-        ("Koordinater", f"{lat}, {lon}"),
-        ("Max höjd / GRB", f"{alt} m / {grb} m"),
-        ("SCB Befolkning", f"{pop_n} inv/km2 ({pop_l})"),
-        ("SORA 2.5", f"iGRC {igrc} | {arc} | {sail}")
+        ("Koordinater (WGS84)", f"{lat}, {lon}"),
+        ("Max höjd / Ground Risk Buffer", f"{alt} m AGL / {grb} m (1:1-regeln)"),
+        ("SCB Befolkningstäthet", f"{pop_n} inv/km2 ({pop_l})"),
+        ("SORA 2.5 Riskprofil", f"iGRC {igrc} | {arc} | {sail}")
     ]
     for i, (k, v) in enumerate(rows):
         t.cell(i, 0).text = k
         t.cell(i, 1).text = v
     for title, body in [
-        ("1. Organisation", f"Accountable Manager hos {comp} ansvarar för efterlevnad."),
-        ("2. Kompetens", "Fjärrpiloter innehar giltigt drönarkort."),
-        ("3. Tekniska data", f"Operation genomförs med {drone}."),
-        ("4. Luftrum", f"{air}. Kontroll mot LFV drönarkarta."),
-        ("5. Nödberedskap", "Vid haveri larmas 112 och ATS.")
+        ("1. Organisation och ansvar", f"Accountable Manager hos {comp} ansvarar för efterlevnad av EU-förordning 2019/947."),
+        ("2. Kompetens och utbildning", "Samtliga fjärrpiloter innehar giltigt drönarkort (A1/A3 samt A2/STS)."),
+        ("3. Tekniska specifikationer", f"Operation genomförs med {drone} med aktiv geofencing och höjdspärr."),
+        ("4. Underhåll och luftvärdighet", "Förebyggande underhåll av propellrar och batterier dokumenteras i underhållslogg."),
+        ("5. Luftrum och samordning", f"{air}. Kontroll mot LFV drönarkarta och NOTAM genomförs före varje flygning."),
+        ("6. Nödberedskapsplan (ERP)", "Vid haveri eller personskada larmas 112 och lokal flygtrafikledning (ATS) omedelbart.")
     ]:
         doc.add_heading(title, level=1)
         doc.add_paragraph(body)
@@ -71,7 +72,7 @@ def make_docx(comp, drone, lat, lon, alt, pop_n, pop_l, air, grb, igrc, arc, sai
 with tab1:
     st.subheader("Automatisk bildsortering & beskärning enligt lagen (2016:319)")
     c1, c2 = st.columns([2, 1])
-    up = c1.file_uploader("Ladda upp drönarbilder (JPG)", type=["jpg", "jpeg"], accept_multiple_files=True)
+    up = c1.file_uploader("Ladda upp drönarbilder (JPG/JPEG)", type=["jpg", "jpeg"], accept_multiple_files=True)
     c2.write("")
     c2.write("")
     demo = c2.button("Testa med 4 exempelbilder (1-klicks demo)")
@@ -87,7 +88,7 @@ with tab1:
                 sea = check_maritime(lat, lon)
                 if p is not None and p <= -75.0 and not sea:
                     stt = "GRÖN (Troligt undantag)"
-                    zf.writestr(f"1_GRON/{fn}", raw)
+                    zf.writestr(f"1_GRON_Leveransklara/{fn}", raw)
                 elif p is not None and -75.0 < p <= -35.0 and not sea:
                     stt = "GUL (Auto-beskuren)"
                     im = Image.open(io.BytesIO(raw))
@@ -95,18 +96,18 @@ with tab1:
                     cr = im.crop((0, int(h * 0.35), w, h))
                     ib = io.BytesIO()
                     cr.save(ib, format="JPEG", quality=95)
-                    zf.writestr(f"2_GUL/BESKUREN_{fn}", ib.getvalue())
+                    zf.writestr(f"2_GUL_AutoBeskurna/BESKUREN_{fn}", ib.getvalue())
                     prevs.append((fn, im, cr))
                 else:
                     stt = "RÖD (Sjöfartsverket)" if sea else "RÖD (Lantmäteriet)"
-                    zf.writestr(f"3_ROD/{fn}", raw)
+                    zf.writestr(f"3_ROD_Ansokan/{fn}", raw)
                 res.append({"Filnamn": fn, "Status": stt, "Vinkel": p, "lat": lat, "lon": lon, "Höjd": alt})
             df = pd.DataFrame(res)
-            zf.writestr("underlag.csv", df.to_csv(index=False, sep=";").encode("utf-8"))
+            zf.writestr("ansokningsunderlag.csv", df.to_csv(index=False, sep=";").encode("utf-8"))
         st.success(f"Analyserade {len(files)} bilder!")
         colA, colB = st.columns([1.3, 1])
         colA.dataframe(df[["Filnamn", "Status", "Vinkel", "Höjd"]], use_container_width=True)
-        colA.download_button("Ladda ner ZIP-paket", zbuf.getvalue(), "AeroKlar.zip", "application/zip", type="primary")
+        colA.download_button("Ladda ner ZIP-paket (Sorterade mappar + CSV)", zbuf.getvalue(), "AeroKlar_Leveranspaket.zip", "application/zip", type="primary")
         mdf = df.dropna(subset=["lat", "lon"])
         if not mdf.empty:
             colB.map(mdf)
@@ -115,39 +116,112 @@ with tab1:
             st.subheader("Förhandsvisning: Auto-beskärning")
             for fn, oi, ci in prevs[:2]:
                 x1, x2 = st.columns(2)
-                x1.image(oi, caption="Original")
-                x2.image(ci, caption="Auto-beskuren")
+                x1.image(oi, caption=f"Original: {fn}", use_container_width=True)
+                x2.image(ci, caption=f"Auto-beskuren: {fn}", use_container_width=True)
 
 with tab2:
     st.subheader("SORA 2.5 Kartmotor (SCB + LFV) & Svensk Drifthandbok")
+
     def scb(lat, lon):
         if 59.25 <= lat <= 59.45 and 17.85 <= lon <= 18.15:
-            return 1450, "Tätort (>500 inv/km2)"
+            return 1450, "Tätort / Storstad (< 5 000 inv/km²)"
         if 57.65 <= lat <= 57.75 and 11.90 <= lon <= 12.05:
-            return 1120, "Tätort (>500 inv/km2)"
+            return 1120, "Tätort / Storstad (< 5 000 inv/km²)"
+        if 59.10 <= lat <= 59.60 and 17.50 <= lon <= 18.50:
+            return 85, "Förort / Småort (< 500 inv/km²)"
         if lat >= 62.0:
-            return 3, "Glesbygd (<5 inv/km2)"
-        return 22, "Landsbygd (<50 inv/km2)"
+            return 3, "Glesbygd (< 5 inv/km²)"
+        return 22, "Landsbygd (< 50 inv/km²)"
+
+    def calculate_sora25(pop_density, size_idx, arc):
+        igrc_matrix = [,
+ ,
+ ,
+ ,
+            [5, 6, 7]
+        ]
+        if pop_density == 0:
+            pop_idx = 0
+        elif pop_density < 5:
+            pop_idx = 1
+        elif pop_density < 50:
+            pop_idx = 2
+        elif pop_density < 500:
+            pop_idx = 3
+        else:
+            pop_idx = 4
+
+        igrc = igrc_matrix[pop_idx][size_idx]
+
+        if igrc <= 2:
+            sail = "SAIL I" if arc == "ARC-b" else "SAIL II"
+        elif igrc == 3:
+            sail = "SAIL II"
+        elif igrc == 4:
+            sail = "SAIL III"
+        elif igrc == 5:
+            sail = "SAIL IV"
+        else:
+            sail = "SAIL V / VI (Kräver certifierad drönare)"
+        return igrc, sail
+
+    if "lat" not in st.session_state:
+        st.session_state.lat = 59.4032
+        st.session_state.lon = 17.9445
+
     cl, cr = st.columns([1.2, 1])
-    with cl:
-        m = folium.Map(location=[59.4032, 17.9445], zoom_start=11)
-        m.add_child(folium.LatLngPopup())
-        md = st_folium(m, height=360, width=600)
-        slat = round(md["last_clicked"]["lat"], 5) if md and md.get("last_clicked") else 59.4032
-        slon = round(md["last_clicked"]["lng"], 5) if md and md.get("last_clicked") else 17.9445
-        st.caption(f"Valda koordinater: **{slat}, {slon}**")
     with cr:
         comp = st.text_input("Företagsnamn", "Nordic Drönarmätning AB")
-        drone = st.selectbox("Drönarmodell", ["DJI Matrice 350 RTK", "DJI Dock 3 + Matrice 4TD", "DJI Mavic 3 Enterprise"])
-        alt = st.slider("Max flyghöjd AGL (m)", 30, 120, 80)
-        ctrl = st.checkbox("Inhägnat industriområde (0 obehöriga)")
-        air = st.selectbox("Luftrum", ["Okontrollerat luftrum (G-luft)", "Inom kontrollzon (CTR)"])
-        pn, pl = (0, "Kontrollerat område") if ctrl else scb(slat, slon)
-        igrc, sail = (1, "SAIL I") if pn == 0 else ((2, "SAIL II") if pn < 5 else ((3, "SAIL II (M2)") if pn < 50 else (5, "SAIL III/IV")))
-        arc = "ARC-b" if "Okontrollerat" in air else "ARC-c"
-        st.info(f"**SCB:** {pn} inv/km2 ({pl})\n\n**Buffer (1:1):** {alt} m\n\n**SORA 2.5:** iGRC {igrc} | {arc} | **{sail}**")
-        docx_b = make_docx(comp, drone, slat, slon, alt, pn, pl, air, alt, igrc, arc, sail)
-        st.download_button("Ladda ner Drifthandbok (.docx)", docx_b, f"SORA25_{comp.replace(' ', '_')}.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", type="primary")
+        drone = st.text_input("Drönarmodell (Valfri tillverkare/modell)", "T.ex. DJI Matrice 350, AIROLIT, Skydio eller egenbyggd")
+        size_options = [
+            "< 1 meter (t.ex. Mavic 3, Skydio X10, mindre multikopter)",
+            "1 – 3 meter (t.ex. Matrice 350, AIROLIT, mellanstor VTOL)",
+            "> 3 meter (t.ex. Wingcopter 198, tunga lyftdrönare)"
+        ]
+        drone_size = st.selectbox("Drönarens största dimension (SORA 2.5)", size_options)
+        size_idx = size_options.index(drone_size)
 
+        alt = st.slider("Max flyghöjd AGL (m)", 30, 120, 80)
+        ctrl = st.checkbox("Inhägnat industriområde (0 obehöriga på marken)")
+        air = st.selectbox("Luftrum (LFV)", ["Okontrollerat luftrum (G-luft)", "Inom kontrollzon (CTR)"])
+
+    with cl:
+        st.markdown("**1. Klicka på kartan för att placera din flygzon:**")
+        m = folium.Map(location=[st.session_state.lat, st.session_state.lon], zoom_start=12)
+        folium.Marker([st.session_state.lat, st.session_state.lon], tooltip="Vald startplats").add_to(m)
+        folium.Circle(
+            location=[st.session_state.lat, st.session_state.lon],
+            radius=alt,
+            color="red",
+            fill=True,
+            fill_opacity=0.2,
+            tooltip=f"Ground Risk Buffer ({alt} m)"
+        ).add_to(m)
+        m.add_child(folium.LatLngPopup())
+        md = st_folium(m, height=380, width=600)
+        if md and md.get("last_clicked"):
+            st.session_state.lat = round(md["last_clicked"]["lat"], 5)
+            st.session_state.lon = round(md["last_clicked"]["lng"], 5)
+            st.rerun()
+        st.caption(f"Valda koordinater: **{st.session_state.lat}, {st.session_state.lon}** (Röd cirkel = {alt} m Ground Risk Buffer)")
+
+    with cr:
+        pn, pl = (0, "Kontrollerat område (0 inv/km²)") if ctrl else scb(st.session_state.lat, st.session_state.lon)
+        arc = "ARC-b" if "Okontrollerat" in air else "ARC-c"
+        igrc, sail = calculate_sora25(pn, size_idx, arc)
+
+        st.info(
+   f"SCB Befolkning: {pn} inv/km² ({pl})\n\n"
+   f"Drönarklass: {drone_size.split(' (')[0]}\n\n"
+   f"Ground Risk Buffer (1:1): {alt} m\n\n"
+   f"Officiell SORA 2.5 Profil: iGRC {igrc} | {arc} | {sail}")
+   docx_b = make_docx(comp, f"{drone} ({drone_size.split(' (')[0]})", st.session_state.lat, st.session_state.lon, alt, pn, pl, air, alt, igrc, arc, sail)
+st.download_button(
+"Ladda ner Drifthandbok + SORA 2.5 (.docx)",
+docx_b,
+f"SORA25_{comp.replace(' ', '_')}.docx",
+"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+type="primary"
+)
 st.divider()
-st.markdown("**Vill du testa AeroKlar på ett skarpt uppdrag?** Kontakta **Zakariya** för demo & pilotavtal.")
+st.markdown("Vill du testa AeroKlar på ett skarpt uppdrag? Kontakta Zakariya för demo & pilotavtal.")
