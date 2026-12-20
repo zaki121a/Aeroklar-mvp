@@ -14,14 +14,24 @@ st.set_page_config(page_title="AeroKlar – Svensk Drönar-Compliance", layout="
 # Anpassad CSS för ren SaaS-känsla och snyggare kort
 st.markdown("""
 <style>
-    .block-container { padding-top: 2rem; padding-bottom: 2rem; max-width: 1200px; }
-    .hero-box { background: linear-gradient(135deg, #0F4C81 0%, #1B6CA8 100%); color: white; padding: 2.5rem; border-radius: 12px; margin-bottom: 1.5rem; }
-    .hero-box h1 { color: white; font-size: 2.2rem; margin-bottom: 0.5rem; }
-    .hero-box p { font-size: 1.1rem; opacity: 0.92; margin-bottom: 0; }
-    .feature-card { background-color: #F4F7FA; padding: 1.4rem; border-radius: 10px; border-left: 4px solid #0F4C81; height: 100%; }
-    .feature-card h4 { margin-top: 0; color: #0F4C81; }
+    @import url('https://googleapis.com');
+    html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
+    #MainMenu, header, footer { visibility: hidden; }
+    .block-container { padding-top: 1.5rem; padding-bottom: 3rem; max-width: 1240px; }
+    .navbar { display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.5rem; background: #0B192C; color: white; border-radius: 12px; margin-bottom: 1.5rem; box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+    .navbar-brand { font-size: 1.35rem; font-weight: 700; letter-spacing: -0.5px; }
+    .navbar-badge { background: #1E3E62; color: #93C5FD; padding: 0.25rem 0.75rem; border-radius: 999px; font-size: 0.8rem; font-weight: 600; }
+    .hero-box { background: linear-gradient(135deg, #0B192C 0%, #1E3E62 100%); color: white; padding: 3rem; border-radius: 16px; margin-bottom: 2rem; box-shadow: 0 10px 25px rgba(11,25,44,0.15); }
+    .hero-box h1 { color: white; font-size: 2.4rem; font-weight: 700; margin-bottom: 0.75rem; letter-spacing: -0.5px; }
+    .hero-box p { font-size: 1.1rem; color: #CBD5E1; max-width: 780px; line-height: 1.6; }
+    .feature-card { background: #F8FAFC; padding: 1.5rem; border-radius: 12px; border: 1px solid #E2E8F0; border-top: 4px solid #0F4C81; height: 100%; }
+    .feature-card h4 { margin-top: 0; color: #0B192C; font-weight: 600; }
+    .metric-card { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 1rem; text-align: center; }
+    .metric-label { font-size: 0.78rem; color: #64748B; text-transform: uppercase; font-weight: 600; letter-spacing: 0.5px; }
+    .metric-value { font-size: 1.35rem; color: #0B192C; font-weight: 700; margin-top: 0.25rem; }
 </style>
 """, unsafe_allow_html=True)
+
 
 if "authenticated" not in st.session_state:
     st.session_state.authenticated = False
@@ -82,14 +92,23 @@ if not st.session_state.authenticated:
     st.caption("AeroKlar | Säker svensk databehandling enligt Zero-Retention-principen & lagen (2016:319).")
     st.stop()
 # --- HUVUDAPPLIKATION (EFTER INLOGGNING) ---
-c_head, c_out = st.columns((6, 1))
-with c_head:
-    st.markdown("### AeroKlar – Svensk Drönar-Compliance")
-    st.caption("V2-motor: Bildsortering, Kustkontroll (Sjöfartsverket) & GDPR-blur + SCB 2025 Geodata, LFV-luftrum & TSL7865.")
+c_nav, c_out = st.columns((6, 1))
+with c_nav:
+    st.markdown("""
+    <div class="navbar">
+        <div>
+            <span class="navbar-brand">AeroKlar</span>
+            <span style="color:#94A3B8; margin-left:10px; font-size:0.9rem;">Svensk Drönar-Compliance & Luftrumsanalys</span>
+        </div>
+        <span class="navbar-badge">SORA 2.5 • SCB 2025 • Lagen (2016:319)</span>
+    </div>
+    """, unsafe_allow_html=True)
 with c_out:
+    st.write("")
     if st.button("Logga ut", use_container_width=True):
         st.session_state.authenticated = False
         st.rerun()
+
 
 tab1, tab2 = st.tabs(("1. Lantmäteri-tvätten & Sjöfartsverket", "2. SORA 2.5 Kartmotor & TSL7865-paket"))
 
@@ -226,7 +245,7 @@ with tab2:
     with cl:
         with st.container(border=True):
             st.markdown("#### 1. Rita flygkorridor eller område på kartan")
-            m = folium.Map(location=(59.4032, 17.9445), zoom_start=11, attr="© OpenStreetMap")
+            m = folium.Map(location=(59.4032, 17.9445), zoom_start=11, attribution_control=False)
             Draw(
                 export=False,
                 draw_options={"polyline": True, "polygon": True, "rectangle": True, "marker": True, "circle": False, "circlemarker": False},
@@ -266,11 +285,13 @@ with tab2:
         else:
             st.success(f"**Luftrum (LFV-koll):** {airspace_msg}")
 
-        st.info(
-            f"**SCB 2025 Max Befolkning:** {pn} inv/km² ({pl})\n\n"
-            f"**Ground Risk Buffer (1:1):** {alt} m runt {geom_type}\n\n"
-            f"SORA 2.5 Profil: iGRC {igrc} | {arc} | {sail}"
-)
+                k1, k2, k3 = st.columns(3)
+        k1.markdown(f'<div class="metric-card"><div class="metric-label">SCB 2025</div><div class="metric-value">{pn} inv/km²</div></div>', unsafe_allow_html=True)
+        k2.markdown(f'<div class="metric-card"><div class="metric-label">Luftrum</div><div class="metric-value">{arc}</div></div>', unsafe_allow_html=True)
+        k3.markdown(f'<div class="metric-card"><div class="metric-label">Riskklass</div><div class="metric-value">{sail}</div></div>', unsafe_allow_html=True)
+        st.write("")
+
+
 centroid = buffered_swe.centroid
 clon, clat = to_wgs84.transform(centroid.x, centroid.y)
 zip_app = generate_full_application_zip(
