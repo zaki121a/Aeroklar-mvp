@@ -268,7 +268,7 @@ with tab2:
             geom_type = st.session_state.drawn_geom.get("type", "Point")
             st.caption(f"Aktiv geometri: **{geom_type}** | Blå zon = **{alt} m** Ground Risk Buffer (1:1)")
 
-        with cr:
+    with cr:
         if ctrl:
             pn, pl = 0, "Kontrollerat markområde (0 inv/km²)"
         else:
