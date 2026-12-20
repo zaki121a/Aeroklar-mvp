@@ -229,4 +229,4 @@ with tab2:
         )
 
 st.divider()
-st.markdown("**Vill du testa AeroKlar på ett skarpt uppdrag?** Kontakta **Zakariya** för demo & pilotavtal.")
+st.markdown("**Vill du testa AeroKlar på ett skarpt uppdrag?** Kontakta **zakariya.osman12@outlook.com** för demo & pilotavtal.")
