@@ -6,13 +6,11 @@ import zipfile, io, re, folium
 from folium.plugins import Draw
 from streamlit_folium import st_folium
 from PIL import Image, ImageDraw
-from sora_engine import build_buffered_zone, check_airspace_lfv, get_scb_population_for_zone, calculate_sora25_full, check_maritime_exact, to_wgs84
 from sora_engine import build_buffered_zone, check_airspace_lfv, get_scb_population_for_zone, calculate_sora25_full, check_maritime_exact, evaluate_fast_track, to_wgs84
 from doc_generator import generate_full_application_zip
 
 st.set_page_config(page_title="AeroKlar – Svensk Drönar-Compliance", layout="wide")
 
-# Anpassad CSS för ren SaaS-känsla och snyggare kort
 st.markdown("""
 <style>
     @import url('https://googleapis.com');
@@ -33,11 +31,9 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-
 if "authenticated" not in st.session_state:
     st.session_state.authenticated = False
 
-# --- KOMMERSIELL LANDNINGSSIDA & INLOGGNING ---
 if not st.session_state.authenticated:
     st.markdown("""
     <div class="hero-box">
@@ -48,7 +44,6 @@ if not st.session_state.authenticated:
     """, unsafe_allow_html=True)
 
     c_info, c_login = st.columns((1.5, 1), gap="large")
-
     with c_info:
         st.subheader("Vad AeroKlar löser i er vardag")
         f1, f2 = st.columns(2)
@@ -87,12 +82,11 @@ if not st.session_state.authenticated:
                 else:
                     st.error("Ogiltig pilotkod.")
             st.divider()
-            st.markdown("**Saknar ni pilotkod?**  \nBoka en 10-minuters demo eller begär pilotåtkomst av **zakariya.osman12@outlook.com**.")
+            st.markdown("**Saknar ni pilotkod?**  \nBoka en 10-minuters demo eller begär pilotåtkomst av **Zakariya**.")
 
     st.divider()
     st.caption("AeroKlar | Säker svensk databehandling enligt Zero-Retention-principen & lagen (2016:319).")
     st.stop()
-# --- HUVUDAPPLIKATION (EFTER INLOGGNING) ---
 c_nav, c_out = st.columns((6, 1))
 with c_nav:
     st.markdown("""
@@ -109,7 +103,6 @@ with c_out:
     if st.button("Logga ut", use_container_width=True):
         st.session_state.authenticated = False
         st.rerun()
-
 
 tab1, tab2 = st.tabs(("1. Lantmäteri-tvätten & Sjöfartsverket", "2. SORA 2.5 Kartmotor & TSL7865-paket"))
 
@@ -198,7 +191,7 @@ with tab1:
                 zf.writestr("ansokningsunderlag.csv", df.to_csv(index=False, sep=";").encode("utf-8"))
 
         st.success(f"Analyserade {len(files)} bilder mot kameravinkel och kustlinje!")
-                green_yellow_cnt = sum(1 for r in res if "GRÖN" in r["Status"] or "GUL" in r["Status"])
+        green_yellow_cnt = sum(1 for r in res if "GRÖN" in r["Status"] or "GUL" in r["Status"])
         red_cnt = len(res) - green_yellow_cnt
         st.info(
             f"**Resultat för Lantmäteriet:** **{green_yellow_cnt} av {len(res)} bilder** klarar undantagsreglerna och kan levereras till kund **idag (0 dagars väntan)**. "
@@ -218,7 +211,6 @@ with tab1:
                 x1, x2 = st.columns(2)
                 x1.image(oi, caption=f"Original: {fn}", use_container_width=True)
                 x2.image(ci, caption=f"Auto-beskuren: {fn}", use_container_width=True)
-
 with tab2:
     if "drawn_geom" not in st.session_state:
         st.session_state.drawn_geom = {"type": "Point", "coordinates": (17.9445, 59.4032)}
@@ -288,11 +280,7 @@ with tab2:
         igrc, sail, oso_list = calculate_sora25_full(pn, size_idx, arc)
         short_size = drone_size.split(" (")[0]
 
-        if arc == "ARC-c":
-            st.warning(f"**Luftrum (LFV-koll):** {airspace_msg}")
-        else:
-            st.success(f"**Luftrum (LFV-koll):** {airspace_msg}")
-                ft_title, ft_desc, ft_tip = evaluate_fast_track(buffered_swe, pn, size_idx, arc, alt, ctrl)
+        ft_title, ft_desc, ft_tip = evaluate_fast_track(buffered_swe, pn, size_idx, arc, alt, ctrl)
         if "0 dagars" in ft_title:
             st.success(f"**Rekommenderat spår: {ft_title}**\n\n{ft_desc}")
         elif "Snabbspår" in ft_title:
@@ -302,6 +290,10 @@ with tab2:
         if ft_tip:
             st.caption(f"**Optimeringstips för snabbare godkännande:** {ft_tip}")
 
+        if arc == "ARC-c":
+            st.warning(f"**Luftrum (LFV-koll):** {airspace_msg}")
+        else:
+            st.success(f"**Luftrum (LFV-koll):** {airspace_msg}")
 
         k1, k2, k3 = st.columns(3)
         k1.markdown(f'<div class="metric-card"><div class="metric-label">SCB 2025</div><div class="metric-value">{pn} inv/km²</div></div>', unsafe_allow_html=True)
@@ -326,13 +318,14 @@ with tab2:
             use_container_width=True
         )
 
-st.divider()
-st.subheader(f"Förhandsvisning: SORA 2.5 Operational Safety Objectives ({sail})")
-oso_df = pd.DataFrame(oso_list, columns=("OSO-ID", "Säkerhetsmål", "Kravnivå (Robustness)"))
-st.dataframe(oso_df, use_container_width=True, hide_index=True)
+    st.divider()
+    st.subheader(f"Förhandsvisning: SORA 2.5 Operational Safety Objectives ({sail})")
+    oso_df = pd.DataFrame(oso_list, columns=("OSO-ID", "Säkerhetsmål", "Kravnivå (Robustness)"))
+    st.dataframe(oso_df, use_container_width=True, hide_index=True)
+
 st.divider()
 st.caption(
-"Juridisk ansvarsfriskrivning: AeroKlar tillhandahåller tekniskt beslutsstöd, automatiserad geodataanalys och dokumentgenerering. "
-"En grönmarkering eller auto-beskärning utgör ingen myndighetsgaranti – den enskilde UAS-operatören bär alltid det formella juridiska ansvaret "
-"för att säkerställa att inga skyddsobjekt syns i materialet enligt lagen (2016:319) samt att flygning sker i enlighet med EU-förordning 2019/947 och Transportstyrelsens villkor."
+    "**Juridisk ansvarsfriskrivning:** AeroKlar tillhandahåller tekniskt beslutsstöd, automatiserad geodataanalys och dokumentgenerering. "
+    "En grönmarkering eller auto-beskärning utgör ingen myndighetsgaranti – den enskilde UAS-operatören bär alltid det formella juridiska ansvaret "
+    "för att säkerställa att inga skyddsobjekt syns i materialet enligt lagen (2016:319) samt att flygning sker i enlighet med EU-förordning 2019/947 och Transportstyrelsens villkor."
 )
