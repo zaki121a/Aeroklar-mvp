@@ -187,7 +187,8 @@ with tab2:
 
     with cl:
         st.markdown("**1. Klicka på kartan för att placera din flygzon:**")
-        m = folium.Map(location=(st.session_state.lat, st.session_state.lon), zoom_start=12)
+        m = folium.Map(location=(st.session_state.lat, st.session_state.lon), zoom_start=12, attr="© OpenStreetMap")
+
         folium.Marker((st.session_state.lat, st.session_state.lon), tooltip="Vald startplats").add_to(m)
         folium.Circle(
             location=(st.session_state.lat, st.session_state.lon),
