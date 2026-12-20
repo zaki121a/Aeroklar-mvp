@@ -7,3 +7,4 @@ shapely
 python-docx
 requests
 pyproj
+opencv-python-headless
