@@ -292,6 +292,16 @@ with tab2:
             st.warning(f"**Luftrum (LFV-koll):** {airspace_msg}")
         else:
             st.success(f"**Luftrum (LFV-koll):** {airspace_msg}")
+                ft_title, ft_desc, ft_tip = evaluate_fast_track(buffered_swe, pn, size_idx, arc, alt, ctrl)
+        if "0 dagars" in ft_title:
+            st.success(f"**Rekommenderat spår: {ft_title}**\n\n{ft_desc}")
+        elif "Snabbspår" in ft_title:
+            st.info(f"**Rekommenderat spår: {ft_title}**\n\n{ft_desc}")
+        else:
+            st.warning(f"**Rekommenderat spår: {ft_title}**\n\n{ft_desc}")
+        if ft_tip:
+            st.caption(f"**Optimeringstips för snabbare godkännande:** {ft_tip}")
+
 
         k1, k2, k3 = st.columns(3)
         k1.markdown(f'<div class="metric-card"><div class="metric-label">SCB 2025</div><div class="metric-value">{pn} inv/km²</div></div>', unsafe_allow_html=True)
