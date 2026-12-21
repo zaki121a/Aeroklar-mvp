@@ -5,7 +5,7 @@ import cv2
 import zipfile, io, re, folium
 from folium.plugins import Draw
 from streamlit_folium import st_folium
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ExifTags
 from sora_engine import build_buffered_zone, check_airspace_lfv, get_scb_population_for_zone, calculate_sora25_full, check_maritime_exact, evaluate_fast_track, to_wgs84
 from doc_generator import generate_full_application_zip
 from doc_generator import generate_full_application_zip, generate_self_audit_pdf
@@ -111,6 +111,30 @@ tab1, tab2 = st.tabs(("1. Lantmäteri-tvätten & Sjöfartsverket", "2. SORA 2.5 
 def extract_xmp(data, tag):
     m = re.search(rf'(?:drone-dji:)?{tag}="([^"]+)"'.encode(), data)
     return float(m.group(1)) if m else None
+def get_gps_coords(raw_bytes):
+    lat = extract_xmp(raw_bytes, "GpsLatitude")
+    lon = extract_xmp(raw_bytes, "GpsLongitude")
+    if lat is not None and lon is not None:
+        return lat, lon
+    try:
+        img = Image.open(io.BytesIO(raw_bytes))
+        exif = img._getexif()
+        if exif:
+            for tag, val in exif.items():
+                if ExifTags.TAGS.get(tag) == "GPSInfo":
+                    def to_deg(v):
+                        return float(v[0]) + float(v[1]) / 60.0 + float(v[2]) / 3600.0
+                    lat_val = to_deg(val[2])
+                    if val[1] == "S":
+                        lat_val = -lat_val
+                    lon_val = to_deg(val[4])
+                    if val[3] == "W":
+                        lon_val = -lon_val
+                    return lat_val, lon_val
+    except Exception:
+        pass
+    return None, None
+
 
 def apply_gdpr_blur(pil_img):
     img_np = np.array(pil_img.convert("RGB"))
@@ -160,8 +184,8 @@ with tab1:
             with zipfile.ZipFile(zbuf, "w", zipfile.ZIP_DEFLATED) as zf:
                 for fn, raw in files:
                     p = extract_camera_pitch(raw)
-                    lat = extract_xmp(raw, "GpsLatitude")
-                    lon = extract_xmp(raw, "GpsLongitude")
+                    lat, lon = get_gps_coords(raw)
+
                     alt = extract_xmp(raw, "RelativeAltitude")
                     is_sea, sea_msg = check_maritime_exact(lat, lon)
                     blurred_count = 0
