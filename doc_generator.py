@@ -115,38 +115,45 @@ def generate_full_application_zip(comp, org_nr, manager, email, phone, drone, si
     return zip_out.getvalue() 
 
 
-def generate_self_audit_pdf(results_list, operator_name="Registrerad UAS-operatör"):
-    """Genererar ett officiellt PDF-kvitto på utförd egenkontroll enligt lagen (2016:319)."""
+def clean_latin1(text):
+    return (
+        str(text)
+        .replace("Å", "A").replace("å", "a")
+        .replace("Ä", "A").replace("ä", "a")
+        .replace("Ö", "O").replace("ö", "o")
+        .encode("latin-1", "replace").decode("latin-1")
+    )
+
+def generate_self_audit_pdf(results_list, operator_name="Registrerad UAS-operator"):
     pdf = FPDF()
     pdf.add_page()
-    pdf.set_font("Helvetica", "B", 16)
+    pdf.set_font("Helvetica", "B", 15)
     pdf.cell(0, 10, "INTYG OM UTFORD EGENKONTROLL - LAGEN (2016:319)", ln=True)
     
     pdf.set_font("Helvetica", "", 10)
-    pdf.cell(0, 8, f"Datum: {date.today().isoformat()} | System: AeroKlar Compliance Platform | Operator: {operator_name}", ln=True)
+    safe_op = clean_latin1(operator_name)
+    pdf.cell(0, 8, f"Datum: {date.today().isoformat()} | System: AeroKlar Compliance | Operator: {safe_op}", ln=True)
     pdf.ln(4)
 
     pdf.set_font("Helvetica", "", 9)
     pdf.multi_cell(0, 5, (
-        "Detta dokument utgor teknisk dokumentation over utförd egenkontroll av flygbilder avseende "
+        "Detta dokument utgor teknisk dokumentation over utford egenkontroll av flygbilder avseende "
         "undantagsreglerna i lagen (2016:319) om skydd for geografisk information samt Lantmateriets foreskrifter (LMFS 2016:1). "
         "Bilder markerade som GRON eller GUL har verifierats avseende kameravinkel (nadir/beskuren horisont) samt kontrollerats "
         "mot svenskt sjoterritorium (Sjofartsverket). Den enskilde operatoren ansvarar alltid for att inga skyddsobjekt syns i bild."
     ))
     pdf.ln(6)
 
-    # Tabellhuvud
     pdf.set_font("Helvetica", "B", 9)
     pdf.cell(65, 8, "Filnamn", border=1)
     pdf.cell(65, 8, "Bedomning / Status", border=1)
     pdf.cell(25, 8, "Vinkel", border=1)
     pdf.cell(35, 8, "GPS (Lat, Lon)", border=1, ln=True)
 
-    # Tabellrader
     pdf.set_font("Helvetica", "", 8)
     for row in results_list:
-        fn = str(row.get("Filnamn", ""))[:32]
-        stt = str(row.get("Status", "")).replace("Ö", "O").replace("ö", "o").replace("Ä", "A").replace("ä", "a").replace("Å", "A").replace("å", "a")[:34]
+        fn = clean_latin1(row.get("Filnamn", ""))[:32]
+        stt = clean_latin1(row.get("Status", ""))[:34]
         vinkel = f"{row.get('Vinkel')} deg" if row.get("Vinkel") is not None else "Saknas"
         lat = row.get("lat")
         lon = row.get("lon")
@@ -158,4 +165,5 @@ def generate_self_audit_pdf(results_list, operator_name="Registrerad UAS-operat�
         pdf.cell(35, 7, gps_str, border=1, ln=True)
 
     return bytes(pdf.output())
+
 
