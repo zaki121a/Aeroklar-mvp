@@ -8,6 +8,8 @@ from streamlit_folium import st_folium
 from PIL import Image, ImageDraw
 from sora_engine import build_buffered_zone, check_airspace_lfv, get_scb_population_for_zone, calculate_sora25_full, check_maritime_exact, evaluate_fast_track, to_wgs84
 from doc_generator import generate_full_application_zip
+from doc_generator import generate_full_application_zip, generate_self_audit_pdf
+
 
 st.set_page_config(page_title="AeroKlar – Svensk Drönar-Compliance", layout="wide")
 
@@ -143,8 +145,10 @@ with tab1:
     with st.container(border=True):
         st.subheader("Automatisk bildsortering, kustlinjekontroll (Sjöfartsverket) & GDPR-blur")
         c1, c2 = st.columns((2, 1))
-        up = c1.file_uploader("Ladda upp drönarbilder (JPG/JPEG)", type=("jpg", "jpeg"), accept_multiple_files=True)
-        enable_gdpr = c1.checkbox("Aktivera automatisk GDPR-suddning (blur) av ansikten på leveransklara bilder", value=True)
+        up = c1.file_uploader("Ladda upp drönarbilder (DJI, Autel, Skydio, Parrot – JPG)", type=("jpg", "jpeg"), accept_multiple_files=True)
+        col_chk1, col_chk2 = c1.columns(2)
+        enable_gdpr = col_chk1.checkbox("GDPR-suddning (blur) av ansikten", value=True)
+        strip_meta = col_chk2.checkbox("Rensa GPS/EXIF från färdiga bilder", value=True)
         c2.write("")
         c2.write("")
         demo = c2.button("Testa med 4 exempelbilder (inkl. skärgårdsbild)", use_container_width=True)
@@ -152,10 +156,10 @@ with tab1:
     files = list((f.name, f.read()) for f in up) if up else (create_demos() if demo else list())
     if files:
         res, prevs, zbuf = list(), list(), io.BytesIO()
-        with st.spinner("Kontrollerar kameravinklar och svensk kustlinje (SCB/Sjöfartsverket)..."):
+        with st.spinner("Kontrollerar kameravinklar, kustlinje, GDPR och skapar egenkontrollintyg..."):
             with zipfile.ZipFile(zbuf, "w", zipfile.ZIP_DEFLATED) as zf:
                 for fn, raw in files:
-                    p = extract_xmp(raw, "GimbalPitchDegree")
+                    p = extract_camera_pitch(raw)
                     lat = extract_xmp(raw, "GpsLatitude")
                     lon = extract_xmp(raw, "GpsLongitude")
                     alt = extract_xmp(raw, "RelativeAltitude")
@@ -164,33 +168,53 @@ with tab1:
 
                     if p is not None and p <= -75.0 and not is_sea:
                         stt = "GRÖN (Troligt undantag – Lantmäteriet)"
-                        out_bytes = raw
+                        im = Image.open(io.BytesIO(raw))
                         if enable_gdpr:
-                            im = Image.open(io.BytesIO(raw))
-                            im_blur, blurred_count = apply_gdpr_blur(im)
+                            im, blurred_count = apply_gdpr_blur(im)
+                        if strip_meta:
+                            out_bytes = strip_exif_data(im)
+                        else:
                             ib = io.BytesIO()
-                            im_blur.save(ib, format="JPEG", quality=95)
+                            im.save(ib, format="JPEG", quality=95)
                             out_bytes = ib.getvalue()
                         zf.writestr(f"1_GRON_Leveransklara/{fn}", out_bytes)
+
                     elif p is not None and -75.0 < p <= -35.0 and not is_sea:
                         stt = "GUL (Auto-beskuren – Kontrollera)"
-                        im = Image.open(io.BytesIO(raw))
-                        w, h = im.size
-                        cr = im.crop((0, int(h * 0.35), w, h))
+                        im_orig = Image.open(io.BytesIO(raw))
+                        w, h = im_orig.size
+                        cr = im_orig.crop((0, int(h * 0.35), w, h))
                         if enable_gdpr:
                             cr, blurred_count = apply_gdpr_blur(cr)
-                        ib = io.BytesIO()
-                        cr.save(ib, format="JPEG", quality=95)
-                        zf.writestr(f"2_GUL_AutoBeskurna/BESKUREN_{fn}", ib.getvalue())
-                        prevs.append((fn, im, cr))
+                        if strip_meta:
+                            out_bytes = strip_exif_data(cr)
+                        else:
+                            ib = io.BytesIO()
+                            cr.save(ib, format="JPEG", quality=95)
+                            out_bytes = ib.getvalue()
+                        zf.writestr(f"2_GUL_AutoBeskurna/BESKUREN_{fn}", out_bytes)
+                        prevs.append((fn, im_orig, cr))
+
                     else:
                         stt = f"RÖD ({sea_msg})" if is_sea else "RÖD (Horisont/Vinkel – Lantmäteriet)"
                         zf.writestr(f"3_ROD_Ansokan/{fn}", raw)
-                    res.append({"Filnamn": fn, "Status": stt, "Vinkel": p, "GDPR_Suddade": blurred_count, "lat": lat, "lon": lon, "Höjd": alt})
+
+                    res.append({
+                        "Filnamn": fn,
+                        "Status": stt,
+                        "Vinkel": p,
+                        "GDPR_Suddade": blurred_count,
+                        "lat": lat,
+                        "lon": lon,
+                        "Höjd": alt
+                    })
+
                 df = pd.DataFrame(res)
                 zf.writestr("ansokningsunderlag.csv", df.to_csv(index=False, sep=";").encode("utf-8"))
+                pdf_cert = generate_self_audit_pdf(res)
+                zf.writestr("Intyg_Egenkontroll_2016_319.pdf", pdf_cert)
 
-        st.success(f"Analyserade {len(files)} bilder mot kameravinkel och kustlinje!")
+        st.success(f"Analyserade {len(files)} bilder och skapade PDF-intyg på egenkontroll!")
         green_yellow_cnt = sum(1 for r in res if "GRÖN" in r["Status"] or "GUL" in r["Status"])
         red_cnt = len(res) - green_yellow_cnt
         st.info(
@@ -200,10 +224,17 @@ with tab1:
 
         colA, colB = st.columns((1.4, 1))
         colA.dataframe(df.loc[:, ("Filnamn", "Status", "Vinkel", "GDPR_Suddade")], use_container_width=True)
-        colA.download_button("Ladda ner ZIP-paket (Sorterade mappar + CSV)", zbuf.getvalue(), "AeroKlar_Leveranspaket.zip", "application/zip", type="primary")
+        colA.download_button(
+            "Ladda ner ZIP-paket (Sorterade bilder + PDF-intyg + CSV)",
+            zbuf.getvalue(),
+            "AeroKlar_Leveranspaket.zip",
+            "application/zip",
+            type="primary"
+        )
         mdf = df.dropna(subset=("lat", "lon"))
         if not mdf.empty:
             colB.map(mdf)
+
         if prevs:
             st.divider()
             st.subheader("Förhandsvisning: Auto-beskärning")
@@ -211,6 +242,7 @@ with tab1:
                 x1, x2 = st.columns(2)
                 x1.image(oi, caption=f"Original: {fn}", use_container_width=True)
                 x2.image(ci, caption=f"Auto-beskuren: {fn}", use_container_width=True)
+
 with tab2:
     if "drawn_geom" not in st.session_state:
         st.session_state.drawn_geom = {"type": "Point", "coordinates": (17.9445, 59.4032)}
