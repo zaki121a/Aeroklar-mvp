@@ -8,3 +8,4 @@ python-docx
 requests
 pyproj
 opencv-python-headless
+fpdf2
