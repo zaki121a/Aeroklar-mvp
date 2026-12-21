@@ -65,11 +65,13 @@ if not st.session_state.authenticated:
             """, unsafe_allow_html=True)
 
         st.write("")
-        st.markdown("#### Pilotprogram 2027 (50 % rabatt för de första 5 bolagen)")
+        st.markdown("#### Exklusivt Pilotprogram 2027 (5 platser)")
         st.markdown(
-            "- **Lantmäteri-tvätten:** *690 kr/mån* (ord. 1 390 kr/mån) – Obegränsad bildsortering, kustkoll & GDPR-blur.\n"
-            "- **SORA 2.5 Komplett:** *9 950 kr* startpaket (ord. 19 900 kr) – Färdig Drifthandbok, TSL7865-underlag & kartmotor."
+            "Vi samarbetar just nu nära med **5 utvalda svenska drönarbolag, mäklarfotografer och mätkonsulter** "
+            "för att finslipa arbetsflödet i skarp drift. Som pilotpartner får ni tidig åtkomst till hela plattformen "
+            "och förmånliga pilotvillkor i utbyte mot er feedback."
         )
+
 
     with c_login:
         with st.container(border=True):
