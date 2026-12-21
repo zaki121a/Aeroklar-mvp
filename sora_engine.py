@@ -21,7 +21,14 @@ SWEDISH_AIRPORTS_CTR = (
     ("Jönköping (ESSJ)", 57.7576, 14.0687, 10000),
     ("Skellefteå (ESNS)", 64.6248, 21.0769, 10000),
     ("Kiruna (ESNQ)", 67.8220, 20.3368, 12000),
+    ("Forsmark Kärnkraftverk (Skyddsobjekt/R-område)", 60.4033, 18.1667, 5000),
+    ("Oskarshamn Kärnkraftverk (Skyddsobjekt/R-område)", 57.4156, 16.6711, 5000),
+    ("Ringhals Kärnkraftverk (Skyddsobjekt/R-område)", 57.2597, 12.1111, 5000),
+    ("Älvdalen Skjutfält (ES R05)", 61.4333, 13.8667, 15000),
+    ("Vidsel Testområde (ES R01)", 65.8750, 20.1500, 20000),
+    ("Tofta Skjutfält Gotland (ES R28)", 57.5000, 18.1500, 8000),
 )
+
 
 def build_buffered_zone(geojson_geom, buffer_m):
     geom_wgs = shape(geojson_geom)
