@@ -2,6 +2,7 @@ import io
 import zipfile
 from datetime import date
 from docx import Document
+from fpdf import FPDF
 
 def generate_full_application_zip(comp, org_nr, manager, email, phone, drone, size_label, lat, lon, alt, pop_n, pop_l, air, grb, igrc, arc, sail, oso_list):
     today_str = date.today().isoformat()
@@ -111,4 +112,50 @@ def generate_full_application_zip(comp, org_nr, manager, email, phone, drone, si
     with zipfile.ZipFile(zip_out, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr(f"1_Ansokan_TSL7865_{comp.replace(' ', '_')}.docx", form_io.getvalue())
         zf.writestr(f"2_Drifthandbok_SORA25_{comp.replace(' ', '_')}.docx", om_io.getvalue())
-    return zip_out.getvalue()
+    return zip_out.getvalue() 
+
+
+def generate_self_audit_pdf(results_list, operator_name="Registrerad UAS-operatör"):
+    """Genererar ett officiellt PDF-kvitto på utförd egenkontroll enligt lagen (2016:319)."""
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.set_font("Helvetica", "B", 16)
+    pdf.cell(0, 10, "INTYG OM UTFORD EGENKONTROLL - LAGEN (2016:319)", ln=True)
+    
+    pdf.set_font("Helvetica", "", 10)
+    pdf.cell(0, 8, f"Datum: {date.today().isoformat()} | System: AeroKlar Compliance Platform | Operator: {operator_name}", ln=True)
+    pdf.ln(4)
+
+    pdf.set_font("Helvetica", "", 9)
+    pdf.multi_cell(0, 5, (
+        "Detta dokument utgor teknisk dokumentation over utförd egenkontroll av flygbilder avseende "
+        "undantagsreglerna i lagen (2016:319) om skydd for geografisk information samt Lantmateriets foreskrifter (LMFS 2016:1). "
+        "Bilder markerade som GRON eller GUL har verifierats avseende kameravinkel (nadir/beskuren horisont) samt kontrollerats "
+        "mot svenskt sjoterritorium (Sjofartsverket). Den enskilde operatoren ansvarar alltid for att inga skyddsobjekt syns i bild."
+    ))
+    pdf.ln(6)
+
+    # Tabellhuvud
+    pdf.set_font("Helvetica", "B", 9)
+    pdf.cell(65, 8, "Filnamn", border=1)
+    pdf.cell(65, 8, "Bedomning / Status", border=1)
+    pdf.cell(25, 8, "Vinkel", border=1)
+    pdf.cell(35, 8, "GPS (Lat, Lon)", border=1, ln=True)
+
+    # Tabellrader
+    pdf.set_font("Helvetica", "", 8)
+    for row in results_list:
+        fn = str(row.get("Filnamn", ""))[:32]
+        stt = str(row.get("Status", "")).replace("Ö", "O").replace("ö", "o").replace("Ä", "A").replace("ä", "a").replace("Å", "A").replace("å", "a")[:34]
+        vinkel = f"{row.get('Vinkel')} deg" if row.get("Vinkel") is not None else "Saknas"
+        lat = row.get("lat")
+        lon = row.get("lon")
+        gps_str = f"{round(lat, 4)}, {round(lon, 4)}" if (lat and lon) else "Saknas"
+
+        pdf.cell(65, 7, fn, border=1)
+        pdf.cell(65, 7, stt, border=1)
+        pdf.cell(25, 7, vinkel, border=1)
+        pdf.cell(35, 7, gps_str, border=1, ln=True)
+
+    return bytes(pdf.output())
+
