@@ -209,4 +209,11 @@ def get_oso_requirements(sail):
         ("OSO #22", "Fjärrpiloten är tränad för ogynnsamma miljöförhållanden", lvl_std),
         ("OSO #23", "Miljöförhållanden för säker drift är definierade och mätbara", lvl_std),
         ("OSO #24", "UAS är konstruerat och kvalificerat för ogynnsamma miljöförhållanden", lvl_high),
+        ("Forsmark Kärnkraftverk (Skyddsobjekt/R-område)", 60.4033, 18.1667, 5000),
+        ("Oskarshamn Kärnkraftverk (Skyddsobjekt/R-område)", 57.4156, 16.6711, 5000),
+        ("Ringhals Kärnkraftverk (Skyddsobjekt/R-område)", 57.2597, 12.1111, 5000),
+        ("Älvdalen Skjutfält (ES R05)", 61.4333, 13.8667, 15000),
+        ("Vidsel Testområde (ES R01)", 65.8750, 20.1500, 20000),
+        ("Tofta Skjutfält Gotland (ES R28)", 57.5000, 18.1500, 8000),
+
 )
